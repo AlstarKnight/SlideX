@@ -1,23 +1,47 @@
 name: Android CI
 
+# Runs only when something that goes into the APK, or this workflow, changes.
+# Markdown files never trigger a run, and docs/ is not on the list. GitHub does not
+# allow paths and paths-ignore on the same event, so "!**/*.md" does the ignoring.
 on:
   push:
     branches: [main]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - "gradlew"
+      - ".github/workflows/android.yml"
+      - "!**/*.md"
   pull_request:
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - "gradlew"
+      - ".github/workflows/android.yml"
+      - "!**/*.md"
   workflow_dispatch:
-
-# A newer push cancels the older run, so two runs never replace the "latest" release at the same time.
-concurrency:
-  group: android-${{ github.head_ref || github.ref }}
-  cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    # Recent runs took about 4 to 6 minutes; this stops a stuck one at about twice that.
+    timeout-minutes: 12
+    # A newer push to the same branch cancels this job in the older run.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+      cancel-in-progress: true
     permissions:
-      contents: write
+      contents: read
     env:
       HAS_SIGNING_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    outputs:
+      signed: ${{ env.HAS_SIGNING_KEY }}
     steps:
       - uses: actions/checkout@v4
 
@@ -60,10 +84,30 @@ jobs:
           name: slidex-release-apk
           path: app/build/outputs/apk/release/*.apk
 
+  # Publishing is its own job so that a newer push can never cancel it half way,
+  # after the old "latest" release is deleted and before the new one is created.
+  release:
+    needs: build
+    if: needs.build.outputs.signed == 'true'
+    runs-on: ubuntu-latest
+    # The job normally takes under half a minute. Twice that could cut it off in the
+    # middle of publishing on a slow network, so it gets a few minutes.
+    timeout-minutes: 5
+    # One queue for all branches, since they all publish the same "latest" release.
+    # No cancel-in-progress: a newer release waits until this one is done.
+    concurrency:
+      group: ${{ github.workflow }}-latest-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: slidex-release-apk
+          path: app/build/outputs/apk/release
+
       # Keeps one fixed download link for testers:
       # https://github.com/<owner>/<repo>/releases/download/latest/SlideX.apk
       - name: Update the "latest" pre-release
-        if: env.HAS_SIGNING_KEY == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
