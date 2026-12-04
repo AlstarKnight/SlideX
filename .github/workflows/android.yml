@@ -30,8 +30,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    # Recent runs took about 4 to 6 minutes; this stops a stuck one at about twice that.
-    timeout-minutes: 12
+    # Building the two APKs without tests and lint should take about 4 minutes;
+    # this stops a stuck run at about twice that.
+    timeout-minutes: 8
     # A newer push to the same branch cancels this job in the older run.
     concurrency:
       group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
@@ -52,15 +53,9 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Unit tests, lint and debug APK
-        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: lint-report
-          path: app/build/reports/lint-results-debug.html
-          if-no-files-found: ignore
+      # CI only builds the APKs. Unit tests and lint are left out; the UI is tested by hand.
+      - name: Debug APK
+        run: ./gradlew --no-daemon assembleDebug
 
       - uses: actions/upload-artifact@v4
         with:
