@@ -30,9 +30,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    # Building the two APKs without tests and lint should take about 4 minutes;
-    # this stops a stuck run at about twice that.
-    timeout-minutes: 8
+    # Building the signed APK should take about 3 minutes; this stops a stuck run
+    # at about twice that.
+    timeout-minutes: 6
     # A newer push to the same branch cancels this job in the older run.
     concurrency:
       group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
@@ -53,15 +53,8 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      # CI only builds the APKs. Unit tests and lint are left out; the UI is tested by hand.
-      - name: Debug APK
-        run: ./gradlew --no-daemon assembleDebug
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: slidex-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
-
+      # CI only builds the signed APK that testers install. Unit tests, lint and the
+      # debug APK are left out; the UI is tested by hand.
       - name: Signed release APK
         if: env.HAS_SIGNING_KEY == 'true'
         env:
