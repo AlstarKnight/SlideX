@@ -164,6 +164,11 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean(KEY_SHOW_NOTIFICATION, true)
         set(value) = prefs.edit { putBoolean(KEY_SHOW_NOTIFICATION, value) }
 
+    /** How many minutes the notification's button hides the edge handle or the floating icon for. */
+    var tempHideMinutes: Int
+        get() = allowedTempHideMinutes(prefs.getInt(KEY_TEMP_HIDE_MINUTES, TEMP_HIDE_MINUTES.first()))
+        set(value) = prefs.edit { putInt(KEY_TEMP_HIDE_MINUTES, value) }
+
     /** Package of the chosen icon pack, or null for the apps' own icons. */
     var iconPack: String?
         get() = prefs.getString(KEY_ICON_PACK, null)
@@ -231,6 +236,7 @@ class Prefs(context: Context) {
         const val KEY_ACTIVE_CONFIG = "active_config"
         const val KEY_APPEARANCE = "appearance"
         const val KEY_SHOW_NOTIFICATION = "show_notification"
+        const val KEY_TEMP_HIDE_MINUTES = "temp_hide_minutes"
         const val KEY_ICON_PACK = "icon_pack"
         const val KEY_THEME_PRESET = "theme_preset"
         const val KEY_DARK_MODE = "dark_mode"

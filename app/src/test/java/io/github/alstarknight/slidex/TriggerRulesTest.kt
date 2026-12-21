@@ -1,5 +1,6 @@
 package io.github.alstarknight.slidex
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,5 +27,13 @@ class TriggerRulesTest {
     fun unknownAppShowsTheTrigger() {
         assertTrue(triggerAllowedIn(null, AppListMode.WHITELIST, emptySet(), own))
         assertTrue(triggerAllowedIn(null, AppListMode.BLACKLIST, setOf("x"), own))
+    }
+
+    @Test
+    fun tempHideKeepsAnOfferedTimeAndFallsBackToFiveMinutes() {
+        assertEquals(15, allowedTempHideMinutes(15))
+        assertEquals(1, allowedTempHideMinutes(1))
+        assertEquals(5, allowedTempHideMinutes(0))
+        assertEquals(5, allowedTempHideMinutes(7))
     }
 }

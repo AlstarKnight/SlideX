@@ -679,6 +679,16 @@ private fun AdvancedSettings(prefs: Prefs, accessibilityEnabled: Boolean) {
             prefs.showNotification = it
         }
         Hint(stringResource(R.string.show_notification_hint))
+        var tempHide by remember { mutableStateOf(prefs.tempHideMinutes) }
+        ChoiceRow(
+            stringResource(R.string.setting_temp_hide),
+            listOf(1 to R.string.temp_hide_1, 5 to R.string.temp_hide_5, 15 to R.string.temp_hide_15, 30 to R.string.temp_hide_30),
+            tempHide,
+        ) {
+            tempHide = it
+            prefs.tempHideMinutes = it
+        }
+        Hint(stringResource(R.string.temp_hide_hint))
     }
 }
 
