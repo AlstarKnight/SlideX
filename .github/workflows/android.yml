@@ -74,14 +74,16 @@ jobs:
 
   # Publishing is its own job so that a newer push can never cancel it half way,
   # after the old "latest" release is deleted and before the new one is created.
+  # Only runs on main publish: a pull request is built to check it, but "latest"
+  # (and the app's update check) must only ever hold merged code.
   release:
     needs: build
-    if: needs.build.outputs.signed == 'true'
+    if: needs.build.outputs.signed == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # The job normally takes under half a minute. Twice that could cut it off in the
     # middle of publishing on a slow network, so it gets a few minutes.
     timeout-minutes: 5
-    # One queue for all branches, since they all publish the same "latest" release.
+    # One queue for all runs, since they all publish the same "latest" release.
     # No cancel-in-progress: a newer release waits until this one is done.
     concurrency:
       group: ${{ github.workflow }}-latest-release
