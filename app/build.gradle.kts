@@ -9,6 +9,13 @@ plugins {
 // only the debug build is installable.
 val signingStoreFile: String? = System.getenv("ANDROID_KEYSTORE_FILE")
 
+// Build number and commit, shown on the About page and used by the update check (roadmap 16, 17).
+// GitHub Actions sets both variables in every run, so the workflow itself needs no change; the run
+// number only grows, so each CI build can be installed over the one before. A local build is build 1
+// from commit "local" and never asks for updates.
+val buildNumber: Int = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+val buildCommit: String = System.getenv("GITHUB_SHA")?.take(7) ?: "local"
+
 android {
     namespace = "io.github.alstarknight.slidex"
     compileSdk = 36
@@ -17,8 +24,10 @@ android {
         applicationId = "io.github.alstarknight.slidex"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = buildNumber
+        versionName = "0.1.0 ($buildNumber)"
+        buildConfigField("int", "BUILD_NUMBER", "$buildNumber")
+        buildConfigField("String", "COMMIT", "\"$buildCommit\"")
     }
 
     signingConfigs {
@@ -48,6 +57,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
