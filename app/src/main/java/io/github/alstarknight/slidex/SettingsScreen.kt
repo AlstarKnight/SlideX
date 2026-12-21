@@ -834,7 +834,7 @@ private fun AboutSettings() {
     CrashLogSection()
 }
 
-/** 检查更新 (roadmap 17): asks GitHub which build the "latest" pre-release holds, only when tapped. */
+/** 检查更新 (roadmap 17): asks GitHub which commit the "latest" pre-release holds, only when tapped. */
 @Composable
 private fun UpdateCheckRow() {
     val context = LocalContext.current
@@ -850,16 +850,15 @@ private fun UpdateCheckRow() {
                 checking = true
                 status = context.getString(R.string.update_checking)
                 scope.launch {
-                    val result = withContext(Dispatchers.IO) { fetchLatestRelease() }
-                    val release = result.getOrNull()
+                    val result = withContext(Dispatchers.IO) { fetchLatestCommit() }
+                    val latest = result.getOrNull()
                     checking = false
-                    newer = release != null && isOtherBuild(release, BuildConfig.COMMIT)
+                    newer = latest != null && isOtherBuild(latest, BuildConfig.COMMIT)
                     status = when {
-                        release == null ->
+                        latest == null ->
                             context.getString(R.string.update_failed, result.exceptionOrNull()?.message.orEmpty())
-                        !newer -> context.getString(R.string.update_latest)
-                        else -> release.publishedDay()?.let { context.getString(R.string.update_available_day, it) }
-                            ?: context.getString(R.string.update_available)
+                        newer -> context.getString(R.string.update_available, latest.take(7))
+                        else -> context.getString(R.string.update_latest)
                     }
                 }
             }

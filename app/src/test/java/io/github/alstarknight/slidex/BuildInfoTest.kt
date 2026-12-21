@@ -8,32 +8,44 @@ import org.junit.Test
 
 class BuildInfoTest {
 
+    // The start of git's ref list as github.com serves it (pkt-lines; the first ref line carries capabilities after a NUL).
+    private val refs = "001e# service=git-upload-pack\n0000" +
+        "0159431cb03437e0611269bd62255ccabd3558e9d192 HEAD\u0000multi_ack thin-pack symref=HEAD:refs/heads/main\n" +
+        "003d431cb03437e0611269bd62255ccabd3558e9d192 refs/heads/main\n" +
+        "003fdd9414b9163b70c5124ba1ec5e4235d562cbd74f refs/pull/9/merge\n" +
+        "0047aaaabbbbccccddddeeeeffff0000111122223333 refs/tags/latest-old\n" +
+        "003edd9414b9163b70c5124ba1ec5e4235d562cbd74f refs/tags/latest\n" +
+        "0000"
+
     @Test
-    fun releaseAnswerOfGitHubIsRead() {
-        val text = """{"tag_name":"latest","target_commitish":"431cb03a1b2c3d4e5f60718293a4b5c6d7e8f901","prerelease":true,"published_at":"2026-12-04T12:08:15Z","assets":[]}"""
-        val release = parseLatestRelease(text)
-        assertEquals("431cb03a1b2c3d4e5f60718293a4b5c6d7e8f901", release.commit)
-        assertEquals("2026-12-04", release.publishedDay())
+    fun latestTagIsReadFromTheRefList() {
+        assertEquals("dd9414b9163b70c5124ba1ec5e4235d562cbd74f", latestTagCommit(refs))
     }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun anythingElseIsRejected() {
-        parseLatestRelease("""{"message":"Not Found"}""")
+    @Test
+    fun anAnnotatedTagGivesItsCommit() {
+        val annotated = "003e1111111111111111111111111111111111111111 refs/tags/latest\n" +
+            "00412222222222222222222222222222222222222222 refs/tags/latest^{}\n"
+        assertEquals("2222222222222222222222222222222222222222", latestTagCommit(annotated))
+    }
+
+    @Test
+    fun noLatestTagGivesNull() {
+        assertNull(latestTagCommit("003d431cb03437e0611269bd62255ccabd3558e9d192 refs/heads/main\n0000"))
     }
 
     @Test
     fun refusedRequestsSayWhy() {
         assertEquals("GitHub 暂时限制了查询（HTTP 403），过一小时再试", httpFailure(403))
-        assertEquals("GitHub 上没有最新测试版（HTTP 404）", httpFailure(404))
+        assertEquals("找不到 SlideX 的仓库（HTTP 404）", httpFailure(404))
         assertEquals("GitHub 回答 HTTP 502", httpFailure(502))
     }
 
     @Test
     fun theSameCommitIsNotANewBuild() {
-        val release = LatestRelease("431cb03a1b2c3d4e5f60718293a4b5c6d7e8f901")
-        assertFalse(isOtherBuild(release, "431cb03"))
-        assertFalse(isOtherBuild(release, "431CB03"))
-        assertTrue(isOtherBuild(release, "eb06904"))
-        assertNull(release.publishedDay())
+        val latest = "dd9414b9163b70c5124ba1ec5e4235d562cbd74f"
+        assertFalse(isOtherBuild(latest, "dd9414b"))
+        assertFalse(isOtherBuild(latest, "DD9414B"))
+        assertTrue(isOtherBuild(latest, "eb9f45c"))
     }
 }
