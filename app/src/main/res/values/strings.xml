@@ -343,6 +343,8 @@
     <string name="update_checking">正在检查…</string>
     <string name="update_latest">已是最新</string>
     <string name="update_available">有新的测试版（构建提交 %1$s）</string>
+    <string name="update_from_pull_request">你装的是 PR #%1$d 的测试包，最新测试版是 main 上的构建（构建提交 %2$s）</string>
+    <string name="update_none">GitHub 上暂时没有最新测试版，过几分钟再试</string>
     <string name="update_failed">没查到：%1$s</string>
     <string name="update_local">本地构建，不检查</string>
     <string name="update_download">下载新版</string>

@@ -1,9 +1,7 @@
 package io.github.alstarknight.slidex
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BuildInfoTest {
@@ -42,10 +40,35 @@ class BuildInfoTest {
     }
 
     @Test
-    fun theSameCommitIsNotANewBuild() {
-        val latest = "dd9414b9163b70c5124ba1ec5e4235d562cbd74f"
-        assertFalse(isOtherBuild(latest, "dd9414b"))
-        assertFalse(isOtherBuild(latest, "DD9414B"))
-        assertTrue(isOtherBuild(latest, "eb9f45c"))
+    fun theTestBuildItselfIsLatest() {
+        assertEquals(UpdateState.Latest, updateState(refs, "dd9414b"))
+        assertEquals(UpdateState.Latest, updateState(refs, "DD9414B"))
+    }
+
+    @Test
+    fun aBuildOfMainsNewestCommitIsLatestWhileItsTestBuildIsPublishing() {
+        assertEquals(UpdateState.Latest, updateState(refs, "431cb03"))
+    }
+
+    @Test
+    fun anOlderBuildOfMainIsOfferedTheTestBuild() {
+        assertEquals(
+            UpdateState.Newer("dd9414b9163b70c5124ba1ec5e4235d562cbd74f"),
+            updateState(refs, "eb06904"),
+        )
+    }
+
+    @Test
+    fun aPullRequestBuildIsNotCalledOlder() {
+        val withPull = refs.removeSuffix("0000") + "003e7777777777777777777777777777777777777777 refs/pull/12/merge\n0000"
+        assertEquals(
+            UpdateState.FromPullRequest(12, "dd9414b9163b70c5124ba1ec5e4235d562cbd74f"),
+            updateState(withPull, "7777777"),
+        )
+    }
+
+    @Test
+    fun noTestBuildIsSaidSo() {
+        assertEquals(UpdateState.NoTestBuild, updateState("003d431cb03437e0611269bd62255ccabd3558e9d192 refs/heads/main\n0000", "431cb03"))
     }
 }

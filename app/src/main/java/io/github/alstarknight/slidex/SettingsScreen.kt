@@ -842,7 +842,8 @@ private fun UpdateCheckRow() {
     val local = BuildConfig.COMMIT == LOCAL_COMMIT
     var status by remember { mutableStateOf(if (local) context.getString(R.string.update_local) else "") }
     var checking by remember { mutableStateOf(false) }
-    var newer by remember { mutableStateOf(false) }
+    // Whether to offer the download: the test build is newer, or this is a pull request's build
+    var offer by remember { mutableStateOf(false) }
     Row(
         Modifier
             .fillMaxWidth()
@@ -850,15 +851,18 @@ private fun UpdateCheckRow() {
                 checking = true
                 status = context.getString(R.string.update_checking)
                 scope.launch {
-                    val result = withContext(Dispatchers.IO) { fetchLatestCommit() }
-                    val latest = result.getOrNull()
+                    val result = withContext(Dispatchers.IO) { fetchRefs() }
+                    val refs = result.getOrNull()
                     checking = false
-                    newer = latest != null && isOtherBuild(latest, BuildConfig.COMMIT)
-                    status = when {
-                        latest == null ->
-                            context.getString(R.string.update_failed, result.exceptionOrNull()?.message.orEmpty())
-                        newer -> context.getString(R.string.update_available, latest.take(7))
-                        else -> context.getString(R.string.update_latest)
+                    val state = refs?.let { updateState(it, BuildConfig.COMMIT) }
+                    offer = state is UpdateState.Newer || state is UpdateState.FromPullRequest
+                    status = when (state) {
+                        null -> context.getString(R.string.update_failed, result.exceptionOrNull()?.message.orEmpty())
+                        UpdateState.Latest -> context.getString(R.string.update_latest)
+                        UpdateState.NoTestBuild -> context.getString(R.string.update_none)
+                        is UpdateState.Newer -> context.getString(R.string.update_available, state.commit.take(7))
+                        is UpdateState.FromPullRequest ->
+                            context.getString(R.string.update_from_pull_request, state.number, state.commit.take(7))
                     }
                 }
             }
@@ -868,7 +872,7 @@ private fun UpdateCheckRow() {
         Text(stringResource(R.string.update_check), Modifier.weight(1f))
         Text(status, Modifier.weight(1f, fill = false), color = MaterialTheme.colorScheme.primary)
     }
-    if (newer) {
+    if (offer) {
         OutlinedButton(onClick = {
             try {
                 context.startActivity(Intent(Intent.ACTION_VIEW, LATEST_APK_URL.toUri()))
