@@ -77,16 +77,16 @@ https://github.com/AlstarKnight/SlideX/releases/download/latest/SlideX.apk
 | 查询所有应用 | 列出已安装的应用，供添加到面板 |
 | 网络 | 只给一言卡片用，从 hitokoto.cn 获取句子 |
 
-SlideX 不收集任何数据。只有一言卡片会联网，从 hitokoto.cn 获取句子，不用一言卡片就不会联网。
+SlideX 不收集任何数据。只有两处会联网：一言卡片从 hitokoto.cn 获取句子；关于页点「检查更新」时问 GitHub 最新测试版是哪次构建。不用这两样就不会联网。
 
 首次打开后在「权限管理」里开启「悬浮窗」，再打开首页的「启用全局负一屏」开关即可使用。其余设置分在「触发设置」「主题外观」「高级设置」「配置管理」里。Android 13 及以上侧载安装的应用，开启无障碍服务前要先在系统的应用信息页右上角菜单里选「允许受限设置」。
 
 ## 编译
 
-仓库的 GitHub Actions 会在每个 PR 和每次推送到 main 时运行单元测试、lint，并编译 APK：
+仓库的 GitHub Actions 只编译签名的发布版 APK，不跑单元测试和 lint，也不再打调试版（2026-12-04 起）。只有改到会进 APK 的文件时才运行；单元测试在本地跑（见下面的命令）。
 
 - 配置了签名密钥时，生成固定签名的发布版；只有合并进 main 后才会更新上面的下载链接，PR 只编译、不发布。需要在仓库 Secrets 里配置 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`
-- 调试版 APK 可以在对应的 Actions 运行页面下载，每次签名都不同，升级前要先卸载旧版
+- 构建号（versionCode）就是这个工作流的运行次数，所以每次构建都能覆盖安装上一次的。不要删掉重建 Android CI 工作流，也不要改它的名字：运行次数会从 1 重新数，新包就装不上去了，只能先卸载
 
 本地编译需要 JDK 17 和 Android SDK（compileSdk 36）：
 
