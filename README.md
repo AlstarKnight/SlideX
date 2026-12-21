@@ -6,7 +6,7 @@ SlideX 是一个 Android 全局侧边面板：在任何界面，从屏幕边缘�
 
 ## 下载
 
-最新版本（每次 CI 编译后自动更新，签名固定，可以直接覆盖升级）：
+最新版本（每次合并进 main 后自动更新，签名固定，可以直接覆盖升级）：
 
 https://github.com/AlstarKnight/SlideX/releases/download/latest/SlideX.apk
 
@@ -85,7 +85,7 @@ SlideX 不收集任何数据。只有一言卡片会联网，从 hitokoto.cn 获
 
 仓库的 GitHub Actions 会在每个 PR 和每次推送到 main 时运行单元测试、lint，并编译 APK：
 
-- 配置了签名密钥时，生成固定签名的发布版，并更新上面的下载链接。需要在仓库 Secrets 里配置 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`
+- 配置了签名密钥时，生成固定签名的发布版；只有合并进 main 后才会更新上面的下载链接，PR 只编译、不发布。需要在仓库 Secrets 里配置 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`
 - 调试版 APK 可以在对应的 Actions 运行页面下载，每次签名都不同，升级前要先卸载旧版
 
 本地编译需要 JDK 17 和 Android SDK（compileSdk 36）：
