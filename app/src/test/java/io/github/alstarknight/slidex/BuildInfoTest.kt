@@ -22,6 +22,13 @@ class BuildInfoTest {
     }
 
     @Test
+    fun refusedRequestsSayWhy() {
+        assertEquals("GitHub 暂时限制了查询（HTTP 403），过一小时再试", httpFailure(403))
+        assertEquals("GitHub 上没有最新测试版（HTTP 404）", httpFailure(404))
+        assertEquals("GitHub 回答 HTTP 502", httpFailure(502))
+    }
+
+    @Test
     fun theSameCommitIsNotANewBuild() {
         val release = LatestRelease("431cb03a1b2c3d4e5f60718293a4b5c6d7e8f901")
         assertFalse(isOtherBuild(release, "431cb03"))

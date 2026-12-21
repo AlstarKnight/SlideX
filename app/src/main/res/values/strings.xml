@@ -344,7 +344,7 @@
     <string name="update_latest">已是最新</string>
     <string name="update_available">有新的测试版</string>
     <string name="update_available_day">有新的测试版（%1$s）</string>
-    <string name="update_failed">没查到，稍后再试</string>
+    <string name="update_failed">没查到：%1$s</string>
     <string name="update_local">本地构建，不检查</string>
     <string name="update_download">下载新版</string>
     <string name="crash_title">闪退记录</string>

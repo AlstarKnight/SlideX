@@ -41,19 +41,33 @@ fun isOtherBuild(release: LatestRelease, ownCommit: String): Boolean =
 /** The day the release was published, "2026-12-21"; null when GitHub gave none. */
 fun LatestRelease.publishedDay(): String? = publishedAt?.take(10)?.takeIf { it.length == 10 }
 
-/** Asks GitHub which build the "latest" pre-release holds; null without network or when the answer cannot be read. Blocks. */
-fun fetchLatestRelease(): LatestRelease? {
+/** Why GitHub's answer could not be used, in words for the About page. */
+fun httpFailure(code: Int): String = when (code) {
+    403, 429 -> "GitHub 暂时限制了查询（HTTP $code），过一小时再试"
+    404 -> "GitHub 上没有最新测试版（HTTP 404）"
+    else -> "GitHub 回答 HTTP $code"
+}
+
+/**
+ * Asks GitHub which build the "latest" pre-release holds. Blocks. A failure carries a short reason for
+ * the About page (no network, a refused or rate-limited request, an answer that cannot be read), so a
+ * failed check never looks like an empty one.
+ */
+fun fetchLatestRelease(): Result<LatestRelease> {
     val connection = URI.create(LATEST_RELEASE_API).toURL().openConnection() as HttpURLConnection
     return try {
         connection.connectTimeout = TIMEOUT_MILLIS
         connection.readTimeout = TIMEOUT_MILLIS
         connection.setRequestProperty("Accept", "application/vnd.github+json")
-        if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
-        parseLatestRelease(connection.inputStream.use { it.readBytes().decodeToString() })
+        // GitHub's API refuses requests without a User-Agent.
+        connection.setRequestProperty("User-Agent", "SlideX/${BuildConfig.VERSION_NAME}")
+        val code = connection.responseCode
+        if (code != HttpURLConnection.HTTP_OK) return Result.failure(IOException(httpFailure(code)))
+        Result.success(parseLatestRelease(connection.inputStream.use { it.readBytes().decodeToString() }))
     } catch (e: IOException) {
-        null
+        Result.failure(IOException("网络出错：${e.javaClass.simpleName}${e.message?.let { "，$it" }.orEmpty()}", e))
     } catch (e: IllegalArgumentException) {
-        null
+        Result.failure(IOException("看不懂 GitHub 的回答", e))
     } finally {
         connection.disconnect()
     }

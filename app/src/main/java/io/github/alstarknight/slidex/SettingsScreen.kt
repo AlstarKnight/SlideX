@@ -850,11 +850,13 @@ private fun UpdateCheckRow() {
                 checking = true
                 status = context.getString(R.string.update_checking)
                 scope.launch {
-                    val release = withContext(Dispatchers.IO) { fetchLatestRelease() }
+                    val result = withContext(Dispatchers.IO) { fetchLatestRelease() }
+                    val release = result.getOrNull()
                     checking = false
                     newer = release != null && isOtherBuild(release, BuildConfig.COMMIT)
                     status = when {
-                        release == null -> context.getString(R.string.update_failed)
+                        release == null ->
+                            context.getString(R.string.update_failed, result.exceptionOrNull()?.message.orEmpty())
                         !newer -> context.getString(R.string.update_latest)
                         else -> release.publishedDay()?.let { context.getString(R.string.update_available_day, it) }
                             ?: context.getString(R.string.update_available)
@@ -865,7 +867,7 @@ private fun UpdateCheckRow() {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(stringResource(R.string.update_check), Modifier.weight(1f))
-        Text(status, color = MaterialTheme.colorScheme.primary)
+        Text(status, Modifier.weight(1f, fill = false), color = MaterialTheme.colorScheme.primary)
     }
     if (newer) {
         OutlinedButton(onClick = {
