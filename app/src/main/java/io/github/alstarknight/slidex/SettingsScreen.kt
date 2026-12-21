@@ -440,6 +440,20 @@ private fun FloatingBallSettings(prefs: Prefs, accessibilityEnabled: Boolean) {
         SliderRow(stringResource(R.string.setting_ball_opacity), "%", prefs.ballOpacityPercent, 30..100) {
             prefs.ballOpacityPercent = it
         }
+        var idle by remember { mutableStateOf(prefs.ballIdle) }
+        ChoiceRow(
+            stringResource(R.string.setting_ball_idle),
+            listOf(
+                BallIdle.NONE to R.string.ball_idle_none,
+                BallIdle.FADE to R.string.ball_idle_fade,
+                BallIdle.TUCK to R.string.ball_idle_tuck,
+            ),
+            idle,
+        ) {
+            idle = it
+            prefs.ballIdle = it
+        }
+        Hint(stringResource(R.string.ball_idle_hint))
         Hint(stringResource(R.string.ball_hint))
     }
     SectionTitle(stringResource(R.string.section_ball_actions))
@@ -569,9 +583,17 @@ private fun AppearanceSettings(prefs: Prefs) {
     }
 }
 
-/** A title over one swatch per color to pick, after a chip that follows the theme; it keeps its own selection. */
+/**
+ * A title over one swatch per color to pick, after a chip, [followLabel], that picks none; it keeps its own
+ * selection.
+ */
 @Composable
-private fun ColorChoice(title: String, initial: String?, onSelect: (String?) -> Unit) {
+fun ColorChoice(
+    title: String,
+    initial: String?,
+    @StringRes followLabel: Int = R.string.color_follow_theme,
+    onSelect: (String?) -> Unit,
+) {
     var selected by remember { mutableStateOf(initial) }
     fun select(color: String?) {
         selected = color
@@ -587,7 +609,7 @@ private fun ColorChoice(title: String, initial: String?, onSelect: (String?) -> 
             FilterChip(
                 selected = selected == null,
                 onClick = { select(null) },
-                label = { Text(stringResource(R.string.color_follow_theme)) },
+                label = { Text(stringResource(followLabel)) },
             )
             SWATCHES.forEach { color ->
                 val chosen = color == selected
@@ -608,7 +630,7 @@ private fun ColorChoice(title: String, initial: String?, onSelect: (String?) -> 
     }
 }
 
-/** Colors offered for the panel's background and switches: light and dark neutrals, soft tints and strong colors. */
+/** Colors offered for the panel's background, cards and switches: light and dark neutrals, soft tints, strong colors. */
 private val SWATCHES = listOf(
     "#FFFFFF", "#F2F2F7", "#FFF8E7", "#E8F0FE", "#E6F4EA", "#FCE8F0",
     "#1C1C1E", "#000000", "#0E1024", "#1F2A44",
