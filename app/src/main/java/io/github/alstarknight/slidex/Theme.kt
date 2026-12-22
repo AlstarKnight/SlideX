@@ -91,6 +91,8 @@ data class Appearance(
     val panelPaddingDp: Int = 12,
     /** Space between a card's edges and its content in dp, across; up and down it is two thirds of that. */
     val cardPaddingDp: Int = 12,
+    /** Size of the icons in dp, or null to go by how many are in a row. */
+    val iconSizeDp: Int? = null,
     /** Size of the names under icons in sp. */
     val labelSizeSp: Int = 12,
     /** Color of pages without a picture. */
@@ -105,6 +107,7 @@ val CARD_RADIUS_RANGE = 0..32
 val CARD_GAP_RANGE = 0..32
 val PANEL_PADDING_RANGE = 0..32
 val CARD_PADDING_RANGE = 4..24
+val ICON_SIZE_RANGE = 24..72
 val LABEL_SIZE_RANGE = 9..16
 
 val LocalAppearance = staticCompositionLocalOf { Appearance() }

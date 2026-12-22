@@ -26,6 +26,11 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean(KEY_SERVICE_ENABLED, false)
         set(value) = prefs.edit { putBoolean(KEY_SERVICE_ENABLED, value) }
 
+    /** Whether the first-run guide through the permissions was finished or skipped. */
+    var guideSeen: Boolean
+        get() = prefs.getBoolean(KEY_GUIDE_SEEN, false)
+        set(value) = prefs.edit { putBoolean(KEY_GUIDE_SEEN, value) }
+
     var side: Side
         get() = Side.valueOf(prefs.getString(KEY_SIDE, Side.RIGHT.name)!!)
         set(value) = prefs.edit { putString(KEY_SIDE, value.name) }
@@ -91,6 +96,11 @@ class Prefs(context: Context) {
     var brightnessSeeThrough: Boolean
         get() = prefs.getBoolean(KEY_BRIGHTNESS_SEE_THROUGH, true)
         set(value) = prefs.edit { putBoolean(KEY_BRIGHTNESS_SEE_THROUGH, value) }
+
+    /** Show the system's volume bar after a volume slider in the panel is dragged. */
+    var volumeShowsSystemBar: Boolean
+        get() = prefs.getBoolean(KEY_VOLUME_SYSTEM_BAR, false)
+        set(value) = prefs.edit { putBoolean(KEY_VOLUME_SYSTEM_BAR, value) }
 
     var triggerMode: TriggerMode
         get() = enumPref(KEY_TRIGGER_MODE, TriggerMode.EDGE)
@@ -228,6 +238,7 @@ class Prefs(context: Context) {
 
     companion object {
         const val KEY_SERVICE_ENABLED = "service_enabled"
+        const val KEY_GUIDE_SEEN = "guide_seen"
         const val KEY_SIDE = "side"
         const val KEY_HANDLE_POSITION = "handle_position"
         const val KEY_HANDLE_HEIGHT = "handle_height"
@@ -238,6 +249,7 @@ class Prefs(context: Context) {
         const val KEY_PANEL_BLUR = "panel_blur"
         const val KEY_SCRIM = "scrim"
         const val KEY_BRIGHTNESS_SEE_THROUGH = "brightness_see_through"
+        const val KEY_VOLUME_SYSTEM_BAR = "volume_system_bar"
         const val KEY_LISTED_APPS = "hidden_apps"
         const val KEY_APP_LIST_MODE = "app_list_mode"
         const val KEY_AVOID_KEYBOARD = "avoid_keyboard"

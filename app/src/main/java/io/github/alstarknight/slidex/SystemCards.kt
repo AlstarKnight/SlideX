@@ -51,12 +51,12 @@ val SystemKind.labelRes: Int
         SystemKind.STORAGE -> R.string.system_storage
     }
 
-/** Body of a system card; [onClose] closes the panel, e.g. before opening a permission page. */
+/** Body of a system [card]; [onClose] closes the panel, e.g. before opening a permission page. */
 @Composable
-fun SystemCardContent(kind: SystemKind, onClose: () -> Unit) {
+fun SystemCardContent(card: SystemCard, onClose: () -> Unit) {
     Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        when (kind) {
-            SystemKind.BATTERY -> BatteryInfo()
+        when (card.kind) {
+            SystemKind.BATTERY -> BatteryInfo(card.style)
             SystemKind.BRIGHTNESS -> BrightnessSlider(onClose)
             SystemKind.VOLUME -> VolumeSliders()
             SystemKind.STORAGE -> StorageInfo()
@@ -65,7 +65,7 @@ fun SystemCardContent(kind: SystemKind, onClose: () -> Unit) {
 }
 
 @Composable
-private fun BatteryInfo() {
+private fun BatteryInfo(style: CardStyle) {
     val context = LocalContext.current
     var battery by remember { mutableStateOf<Intent?>(null) }
     DisposableEffect(context) {
@@ -116,7 +116,11 @@ private fun BatteryInfo() {
     }
     AccentBar(
         progress = percent / 100f,
-        color = if (percent <= LOW_BATTERY_PERCENT) MaterialTheme.colorScheme.error else null,
+        color = if (percent <= LOW_BATTERY_PERCENT) {
+            style.batteryLowColor?.let(::cardColor) ?: MaterialTheme.colorScheme.error
+        } else {
+            style.batteryColor?.let(::cardColor)
+        },
     )
     Text(
         stringResource(R.string.battery_details, temperature, voltage, stringResource(health)),
@@ -199,6 +203,21 @@ private fun VolumeRow(label: Int, stream: Int) {
     var value by remember(stream) { mutableFloatStateOf(audio.getStreamVolume(stream).toFloat()) }
     // What this drag last set, or null before its first change; the slider reports each step many times.
     var written by remember(stream) { mutableStateOf<Int?>(null) }
+    // Between drags the slider follows the volume keys and the system's volume bar.
+    DisposableEffect(context, stream) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (written == null) value = audio.getStreamVolume(stream).toFloat()
+            }
+        }
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            IntentFilter(VOLUME_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        onDispose { context.unregisterReceiver(receiver) }
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(label), Modifier.width(48.dp), style = MaterialTheme.typography.bodyMedium)
         Slider(
@@ -215,7 +234,16 @@ private fun VolumeRow(label: Int, stream: Int) {
                     }
                 }
             },
-            onValueChangeFinished = { written = null },
+            onValueChangeFinished = {
+                written = null
+                if (Prefs(context).volumeShowsSystemBar) {
+                    try {
+                        audio.adjustStreamVolume(stream, AudioManager.ADJUST_SAME, AudioManager.FLAG_SHOW_UI)
+                    } catch (e: SecurityException) {
+                        // The ringer volume under Do Not Disturb, as above.
+                    }
+                }
+            },
             modifier = Modifier.weight(1f),
             valueRange = min.toFloat()..max.toFloat(),
             steps = (max - min - 1).coerceAtLeast(0),
@@ -302,6 +330,10 @@ fun PermissionHint(message: Int, onGrant: () -> Unit) {
     }
 }
 
-private const val LOW_BATTERY_PERCENT = 20
+/** The battery card's bar has its color for a low battery up to here. */
+const val LOW_BATTERY_PERCENT = 20
 private const val DEFAULT_MAX_BRIGHTNESS = 255
 private const val STORAGE_REFRESH_MS = 2000L
+
+/** Sent by the system when any volume changes; it is not in the SDK. */
+private const val VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"

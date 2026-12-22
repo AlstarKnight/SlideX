@@ -614,7 +614,7 @@ private fun CardBody(
         is NoteCard -> NoteField(card, store)
         is TextCard -> if (editing) TextCardEditor(card, store) else CardText(card, onStartEditing)
         is HitokotoCard -> HitokotoContent(onStartEditing)
-        is SystemCard -> SystemCardContent(card.kind, onClose)
+        is SystemCard -> SystemCardContent(card, onClose)
         is UsageCard -> UsageCardContent(card, editing, store, onLaunch, onClose)
         is ScreenTimeCard -> ScreenTimeContent(onLaunch, onClose)
         is WidgetCard -> WidgetCardContent(card, editing, onClose)
@@ -631,7 +631,12 @@ private fun UsageCardContent(
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
-    if (editing) ColumnsStepper(card.columns) { n -> store.update { it.setColumns(card.id, n) } }
+    if (editing) {
+        ColumnsStepper(card.columns) { n -> store.update { it.setColumns(card.id, n) } }
+        Stepper(stringResource(R.string.card_rows, card.rows), card.rows, USAGE_ROW_RANGE) { n ->
+            store.update { it.setUsageRows(card.id, n) }
+        }
+    }
     if (!UsageApps.hasAccess(context)) {
         Box(Modifier.padding(bottom = 12.dp)) {
             PermissionHint(R.string.needs_usage_access) {
@@ -641,7 +646,7 @@ private fun UsageCardContent(
         }
         return
     }
-    val count = card.columns * USAGE_ROWS
+    val count = card.columns * card.rows
     val apps by produceState<List<AppItem>?>(null, card.kind, count) {
         value = withContext(Dispatchers.IO) { UsageApps.load(context, card.kind, count) }
     }
@@ -668,8 +673,6 @@ private fun UsageCardContent(
         columnGap = card.columnGapDp?.dp,
     )
 }
-
-private const val USAGE_ROWS = 2
 
 /** Another app's widget. A tap on it usually opens that app, so the panel closes to show it. */
 @Composable
@@ -895,7 +898,7 @@ private fun ItemGrid(
         )
     }
     BoxWithConstraints {
-        val iconSize = gridIconSize(maxWidth / columns, columns, columnGap)
+        val iconSize = gridIconSize(maxWidth / columns, columns, columnGap, LocalAppearance.current.iconSizeDp?.dp)
         Column(
             Modifier
                 .onSizeChanged { gridSize = it }
@@ -953,17 +956,19 @@ private fun ItemGrid(
 private const val DRAG_SCALE = 1.1f
 
 /**
- * Icons fill their cells but for [columnGap]; without one they have a set size for the number of [columns], made
- * smaller to fit a narrow card.
+ * Icons fill their cells but for [columnGap]; without one they have the [size] set for all cards, or else one for the
+ * number of [columns], made smaller to fit a narrow card.
  */
-private fun gridIconSize(cellWidth: Dp, columns: Int, columnGap: Dp?): Dp = when {
+private fun gridIconSize(cellWidth: Dp, columns: Int, columnGap: Dp?, size: Dp?): Dp = when {
     columnGap != null -> (cellWidth - columnGap).coerceAtLeast(MIN_ICON_SIZE)
+    size != null -> size.coerceAtMost(cellWidth - MIN_ICON_GAP)
     columns >= 6 -> 36.dp.coerceAtMost(cellWidth)
     columns == 5 -> 40.dp.coerceAtMost(cellWidth)
     else -> 44.dp.coerceAtMost(cellWidth)
 }
 
 private val MIN_ICON_SIZE = 16.dp
+private val MIN_ICON_GAP = 4.dp
 
 @Composable
 private fun ItemCell(
@@ -1034,7 +1039,7 @@ private fun AddCell(iconSize: Dp, verticalPadding: Dp, onClick: () -> Unit, modi
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Default.Add, contentDescription = null)
+            Icon(Icons.Default.Add, contentDescription = null, Modifier.size(badgeSymbolSize(iconSize)))
         }
         Text(
             stringResource(R.string.item_add),
@@ -1074,6 +1079,9 @@ fun ItemIcon(item: Item, size: Dp, switchedOn: Boolean? = null) {
     }
 }
 
+/** Size of the symbol on a round badge: 24dp on the usual ones (32 to 44dp), in proportion on others. */
+private fun badgeSymbolSize(badge: Dp): Dp = maxOf(minOf(24.dp, badge * 0.75f), badge * (24f / 44f))
+
 @Composable
 private fun BadgeIcon(item: Item, size: Dp, switchedOn: Boolean?) {
     val colors = MaterialTheme.colorScheme
@@ -1095,10 +1103,12 @@ private fun BadgeIcon(item: Item, size: Dp, switchedOn: Boolean?) {
             .background(background),
         contentAlignment = Alignment.Center,
     ) {
+        val symbol = badgeSymbolSize(size)
         if (item is ActionItem) {
-            Icon(painterResource(item.action.iconRes), contentDescription = null, tint = content)
+            Icon(painterResource(item.action.iconRes), contentDescription = null, Modifier.size(symbol), tint = content)
         } else {
-            Text(item.label.take(1), style = MaterialTheme.typography.titleMedium, color = content)
+            val style = MaterialTheme.typography.titleMedium
+            Text(item.label.take(1), style = style.copy(fontSize = style.fontSize * (symbol / 24.dp)), color = content)
         }
     }
 }
