@@ -7,7 +7,9 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -120,6 +122,25 @@ fun Appearance.forCard(style: CardStyle): Appearance = copy(
 
 /** Dark or white text, whichever reads better on [background]. */
 fun contentColorOn(background: Color): Color = if (background.luminance() > 0.5f) Color(0xFF1D1B20) else Color.White
+
+// Material 3 1.5 draws outlined buttons and unselected filter chips in grey (1.3 did not): an on-surface-variant
+// label and an outline-variant edge. These keep the look SlideX had before: a primary label and the stronger outline.
+@Composable
+fun outlinedButtonColors() = ButtonDefaults.outlinedButtonColors(
+    contentColor = MaterialTheme.colorScheme.primary,
+    disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+)
+
+@Composable
+fun outlinedButtonBorder(enabled: Boolean = true) =
+    BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = if (enabled) 1f else 0.12f))
+
+@Composable
+fun filterChipBorder(selected: Boolean) = FilterChipDefaults.filterChipBorder(
+    enabled = true,
+    selected = selected,
+    borderColor = MaterialTheme.colorScheme.outline,
+)
 
 @Composable
 fun AppTheme(content: @Composable () -> Unit) {

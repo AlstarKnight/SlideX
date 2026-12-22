@@ -578,6 +578,8 @@ private fun AppearanceSettings(prefs: Prefs) {
             resets++
         },
         modifier = Modifier.fillMaxWidth(),
+        colors = outlinedButtonColors(),
+        border = outlinedButtonBorder(),
     ) {
         Text(stringResource(R.string.appearance_reset))
     }
@@ -610,6 +612,7 @@ fun ColorChoice(
                 selected = selected == null,
                 onClick = { select(null) },
                 label = { Text(stringResource(followLabel)) },
+                border = filterChipBorder(selected == null),
             )
             SWATCHES.forEach { color ->
                 val chosen = color == selected
@@ -666,7 +669,12 @@ private fun AdvancedSettings(prefs: Prefs, accessibilityEnabled: Boolean) {
     SectionTitle(stringResource(R.string.section_other_entries))
     Section {
         Hint(stringResource(R.string.tile_hint))
-        OutlinedButton(onClick = { OpenPanelActivity.pinShortcut(context) }, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(
+            onClick = { OpenPanelActivity.pinShortcut(context) },
+            modifier = Modifier.fillMaxWidth(),
+            colors = outlinedButtonColors(),
+            border = outlinedButtonBorder(),
+        ) {
             Text(stringResource(R.string.shortcut_pin))
         }
         Hint(stringResource(R.string.shortcut_hint))
@@ -724,12 +732,16 @@ private fun ConfigSettings() {
             OutlinedButton(
                 onClick = { store.add(context.getString(R.string.config_new_name, profiles.size + 1)) },
                 modifier = Modifier.weight(1f),
+                colors = outlinedButtonColors(),
+                border = outlinedButtonBorder(),
             ) {
                 Text(stringResource(R.string.config_new))
             }
             OutlinedButton(
                 onClick = { store.add(context.getString(R.string.config_copy_name, activeName), store.config.value) },
                 modifier = Modifier.weight(1f),
+                colors = outlinedButtonColors(),
+                border = outlinedButtonBorder(),
             ) {
                 Text(stringResource(R.string.config_copy))
             }
@@ -739,10 +751,20 @@ private fun ConfigSettings() {
     Section {
         Hint(stringResource(R.string.config_hint))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { exportLauncher.launch(exportFileName(activeName)) }, modifier = Modifier.weight(1f)) {
+            OutlinedButton(
+                onClick = { exportLauncher.launch(exportFileName(activeName)) },
+                modifier = Modifier.weight(1f),
+                colors = outlinedButtonColors(),
+                border = outlinedButtonBorder(),
+            ) {
                 Text(stringResource(R.string.config_export))
             }
-            OutlinedButton(onClick = { importLauncher.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f)) {
+            OutlinedButton(
+                onClick = { importLauncher.launch(arrayOf("*/*")) },
+                modifier = Modifier.weight(1f),
+                colors = outlinedButtonColors(),
+                border = outlinedButtonBorder(),
+            ) {
                 Text(stringResource(R.string.config_import))
             }
         }
@@ -905,13 +927,17 @@ private fun UpdateCheckRow() {
         Text(status, Modifier.weight(1f, fill = false), color = MaterialTheme.colorScheme.primary)
     }
     if (offer) {
-        OutlinedButton(onClick = {
-            try {
-                context.startActivity(Intent(Intent.ACTION_VIEW, LATEST_APK_URL.toUri()))
-            } catch (e: ActivityNotFoundException) {
-                toast(context, R.string.launch_failed)
-            }
-        }) { Text(stringResource(R.string.update_download)) }
+        OutlinedButton(
+            onClick = {
+                try {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, LATEST_APK_URL.toUri()))
+                } catch (e: ActivityNotFoundException) {
+                    toast(context, R.string.launch_failed)
+                }
+            },
+            colors = outlinedButtonColors(),
+            border = outlinedButtonBorder(),
+        ) { Text(stringResource(R.string.update_download)) }
     }
 }
 
@@ -928,15 +954,23 @@ private fun CrashLogSection() {
         } else {
             Hint(stringResource(R.string.crash_summary, crashEntries(text).size, lastCrashTime(text).orEmpty()))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = {
-                    val clipboard = context.getSystemService(ClipboardManager::class.java)
-                    clipboard.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.crash_title), text))
-                    toast(context, R.string.crash_copied)
-                }) { Text(stringResource(R.string.crash_copy)) }
-                OutlinedButton(onClick = {
-                    CrashLog.clear(context)
-                    log = null
-                }) { Text(stringResource(R.string.crash_clear)) }
+                OutlinedButton(
+                    onClick = {
+                        val clipboard = context.getSystemService(ClipboardManager::class.java)
+                        clipboard.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.crash_title), text))
+                        toast(context, R.string.crash_copied)
+                    },
+                    colors = outlinedButtonColors(),
+                    border = outlinedButtonBorder(),
+                ) { Text(stringResource(R.string.crash_copy)) }
+                OutlinedButton(
+                    onClick = {
+                        CrashLog.clear(context)
+                        log = null
+                    },
+                    colors = outlinedButtonColors(),
+                    border = outlinedButtonBorder(),
+                ) { Text(stringResource(R.string.crash_clear)) }
             }
         }
     }
@@ -1278,6 +1312,7 @@ fun <T> ChoiceRow(title: String, options: List<Pair<T, Int>>, selected: T, onSel
                     selected = value == selected,
                     onClick = { onSelect(value) },
                     label = { Text(stringResource(label)) },
+                    border = filterChipBorder(value == selected),
                 )
             }
         }
@@ -1348,7 +1383,11 @@ private fun PermissionRow(title: String, description: String, granted: Boolean, 
         if (granted) {
             Text(stringResource(R.string.permission_granted), color = MaterialTheme.colorScheme.primary)
         } else {
-            OutlinedButton(onClick = onRequest) { Text(stringResource(R.string.permission_grant)) }
+            OutlinedButton(
+                onClick = onRequest,
+                colors = outlinedButtonColors(),
+                border = outlinedButtonBorder(),
+            ) { Text(stringResource(R.string.permission_grant)) }
         }
     }
 }

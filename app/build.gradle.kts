@@ -1,6 +1,5 @@
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
@@ -18,7 +17,12 @@ val buildCommit: String = System.getenv("GITHUB_SHA")?.take(7) ?: "local"
 
 android {
     namespace = "io.github.alstarknight.slidex"
-    compileSdk = 36
+    // 37.1, not 37: Compose UI 1.13 needs Android 17's first minor SDK to compile against.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "io.github.alstarknight.slidex"
