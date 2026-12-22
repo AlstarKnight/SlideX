@@ -12,3 +12,9 @@ fun triggerAllowedIn(front: String?, mode: AppListMode, apps: Set<String>, ownPa
     mode == AppListMode.BLACKLIST -> front !in apps
     else -> front in apps || front == ownPackage
 }
+
+/** How long the button in the ongoing notification hides the trigger, in minutes; the first is the default. */
+val TEMP_HIDE_MINUTES = listOf(5, 1, 15, 30)
+
+/** The saved hiding time, or the default when the saved one is not offered any more. */
+fun allowedTempHideMinutes(saved: Int): Int = saved.takeIf { it in TEMP_HIDE_MINUTES } ?: TEMP_HIDE_MINUTES.first()

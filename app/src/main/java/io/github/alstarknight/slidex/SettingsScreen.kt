@@ -4,6 +4,8 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.NotificationManager
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -71,6 +73,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -437,6 +440,20 @@ private fun FloatingBallSettings(prefs: Prefs, accessibilityEnabled: Boolean) {
         SliderRow(stringResource(R.string.setting_ball_opacity), "%", prefs.ballOpacityPercent, 30..100) {
             prefs.ballOpacityPercent = it
         }
+        var idle by remember { mutableStateOf(prefs.ballIdle) }
+        ChoiceRow(
+            stringResource(R.string.setting_ball_idle),
+            listOf(
+                BallIdle.NONE to R.string.ball_idle_none,
+                BallIdle.FADE to R.string.ball_idle_fade,
+                BallIdle.TUCK to R.string.ball_idle_tuck,
+            ),
+            idle,
+        ) {
+            idle = it
+            prefs.ballIdle = it
+        }
+        Hint(stringResource(R.string.ball_idle_hint))
         Hint(stringResource(R.string.ball_hint))
     }
     SectionTitle(stringResource(R.string.section_ball_actions))
@@ -566,9 +583,17 @@ private fun AppearanceSettings(prefs: Prefs) {
     }
 }
 
-/** A title over one swatch per color to pick, after a chip that follows the theme; it keeps its own selection. */
+/**
+ * A title over one swatch per color to pick, after a chip, [followLabel], that picks none; it keeps its own
+ * selection.
+ */
 @Composable
-private fun ColorChoice(title: String, initial: String?, onSelect: (String?) -> Unit) {
+fun ColorChoice(
+    title: String,
+    initial: String?,
+    @StringRes followLabel: Int = R.string.color_follow_theme,
+    onSelect: (String?) -> Unit,
+) {
     var selected by remember { mutableStateOf(initial) }
     fun select(color: String?) {
         selected = color
@@ -584,7 +609,7 @@ private fun ColorChoice(title: String, initial: String?, onSelect: (String?) -> 
             FilterChip(
                 selected = selected == null,
                 onClick = { select(null) },
-                label = { Text(stringResource(R.string.color_follow_theme)) },
+                label = { Text(stringResource(followLabel)) },
             )
             SWATCHES.forEach { color ->
                 val chosen = color == selected
@@ -605,7 +630,7 @@ private fun ColorChoice(title: String, initial: String?, onSelect: (String?) -> 
     }
 }
 
-/** Colors offered for the panel's background and switches: light and dark neutrals, soft tints and strong colors. */
+/** Colors offered for the panel's background, cards and switches: light and dark neutrals, soft tints, strong colors. */
 private val SWATCHES = listOf(
     "#FFFFFF", "#F2F2F7", "#FFF8E7", "#E8F0FE", "#E6F4EA", "#FCE8F0",
     "#1C1C1E", "#000000", "#0E1024", "#1F2A44",
@@ -654,6 +679,16 @@ private fun AdvancedSettings(prefs: Prefs, accessibilityEnabled: Boolean) {
             prefs.showNotification = it
         }
         Hint(stringResource(R.string.show_notification_hint))
+        var tempHide by remember { mutableStateOf(prefs.tempHideMinutes) }
+        ChoiceRow(
+            stringResource(R.string.setting_temp_hide),
+            listOf(1 to R.string.temp_hide_1, 5 to R.string.temp_hide_5, 15 to R.string.temp_hide_15, 30 to R.string.temp_hide_30),
+            tempHide,
+        ) {
+            tempHide = it
+            prefs.tempHideMinutes = it
+        }
+        Hint(stringResource(R.string.temp_hide_hint))
     }
 }
 
@@ -808,6 +843,8 @@ private fun AboutSettings() {
     }
     Section {
         Text(stringResource(R.string.about_version, stringResource(R.string.app_name), version.orEmpty()))
+        Hint(stringResource(R.string.about_commit, BuildConfig.COMMIT))
+        UpdateCheckRow()
         Row(
             Modifier
                 .fillMaxWidth()
@@ -825,6 +862,83 @@ private fun AboutSettings() {
             Text(PROJECT_URL.removePrefix("https://"), color = MaterialTheme.colorScheme.primary)
         }
         Hint(stringResource(R.string.about_credits))
+    }
+    CrashLogSection()
+}
+
+/** 检查更新 (roadmap 17): asks GitHub which commit the "latest" pre-release holds, only when tapped. */
+@Composable
+private fun UpdateCheckRow() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val local = BuildConfig.COMMIT == LOCAL_COMMIT
+    var status by remember { mutableStateOf(if (local) context.getString(R.string.update_local) else "") }
+    var checking by remember { mutableStateOf(false) }
+    // Whether to offer the download: the test build is newer, or this is a pull request's build
+    var offer by remember { mutableStateOf(false) }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(enabled = !local && !checking) {
+                checking = true
+                status = context.getString(R.string.update_checking)
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) { fetchRefs() }
+                    val refs = result.getOrNull()
+                    checking = false
+                    val state = refs?.let { updateState(it, BuildConfig.COMMIT) }
+                    offer = state is UpdateState.Newer || state is UpdateState.FromPullRequest
+                    status = when (state) {
+                        null -> context.getString(R.string.update_failed, result.exceptionOrNull()?.message.orEmpty())
+                        UpdateState.Latest -> context.getString(R.string.update_latest)
+                        UpdateState.NoTestBuild -> context.getString(R.string.update_none)
+                        is UpdateState.Newer -> context.getString(R.string.update_available, state.commit.take(7))
+                        is UpdateState.FromPullRequest ->
+                            context.getString(R.string.update_from_pull_request, state.number, state.commit.take(7))
+                    }
+                }
+            }
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.update_check), Modifier.weight(1f))
+        Text(status, Modifier.weight(1f, fill = false), color = MaterialTheme.colorScheme.primary)
+    }
+    if (offer) {
+        OutlinedButton(onClick = {
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, LATEST_APK_URL.toUri()))
+            } catch (e: ActivityNotFoundException) {
+                toast(context, R.string.launch_failed)
+            }
+        }) { Text(stringResource(R.string.update_download)) }
+    }
+}
+
+/** 闪退记录 (roadmap 18): how many crashes were kept and when the last one was; copy it to send on, or clear it. */
+@Composable
+private fun CrashLogSection() {
+    val context = LocalContext.current
+    var log by remember { mutableStateOf(CrashLog.read(context)) }
+    Section {
+        Text(stringResource(R.string.crash_title))
+        val text = log
+        if (text == null) {
+            Hint(stringResource(R.string.crash_none))
+        } else {
+            Hint(stringResource(R.string.crash_summary, crashEntries(text).size, lastCrashTime(text).orEmpty()))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    val clipboard = context.getSystemService(ClipboardManager::class.java)
+                    clipboard.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.crash_title), text))
+                    toast(context, R.string.crash_copied)
+                }) { Text(stringResource(R.string.crash_copy)) }
+                OutlinedButton(onClick = {
+                    CrashLog.clear(context)
+                    log = null
+                }) { Text(stringResource(R.string.crash_clear)) }
+            }
+        }
     }
 }
 

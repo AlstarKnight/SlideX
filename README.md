@@ -6,7 +6,7 @@ SlideX 是一个 Android 全局侧边面板：在任何界面，从屏幕边缘�
 
 ## 下载
 
-最新版本（每次 CI 编译后自动更新，签名固定，可以直接覆盖升级）：
+最新版本（每次合并进 main 后自动更新，签名固定，可以直接覆盖升级）：
 
 https://github.com/AlstarKnight/SlideX/releases/download/latest/SlideX.apk
 
@@ -20,7 +20,7 @@ https://github.com/AlstarKnight/SlideX/releases/download/latest/SlideX.apk
   - 长按图标，四周出现上下左右四个快捷项，按住滑向其中一个再松手就执行，每个都可以设为快捷操作、应用或链接；默认上是锁屏、下是截屏、左是通知栏、右是电源菜单
 - 快捷设置磁贴和桌面快捷方式（也可以长按 SlideX 的桌面图标选「打开面板」）
 - 从触发条往里拉，面板跟着手指滑出（默认开启，可在「触发设置 → 区域 → 面板跟手滑出」关闭）
-- 常驻通知也能打开面板（通知可以关掉）
+- 常驻通知也能打开面板（通知可以关掉）；通知里的「隐藏几分钟」按钮把边缘手柄或悬浮球先收起来，比如挡住了系统权限弹窗时，到时间自动出来
 - 点面板外的空白处或按返回键关闭
 
 **卡片**
@@ -63,6 +63,12 @@ https://github.com/AlstarKnight/SlideX/releases/download/latest/SlideX.apk
 - 多套配置（配置管理里）：可以新建、复制、重命名、删除和切换，每套有自己的页面和卡片
 - 配置导出为 zip，背景图片一起打包；导入时可以用 zip 或旧的 JSON 文件，作为新的一套加入，不会覆盖现有的
 
+**关于页**
+
+- 显示版本和构建号（每次 CI 编译加一，比如 0.1.0 (57)）以及构建提交，分得清手机上装的是哪一次构建
+- 检查更新：点一下问 GitHub 上「最新测试版」是不是另一次构建，是的话可以直接下载；只在点的时候联网。本地编译的版本不检查
+- 闪退记录：应用闪退前把错误记到应用自己的文件里（只留最近的几次），关于页可以复制下来发给开发者，也可以清除
+
 ## 权限说明
 
 | 权限 | 用途 |
@@ -78,16 +84,16 @@ https://github.com/AlstarKnight/SlideX/releases/download/latest/SlideX.apk
 | 查询所有应用 | 列出已安装的应用，供添加到面板 |
 | 网络 | 只给一言卡片用，从 hitokoto.cn 获取句子 |
 
-SlideX 不收集任何数据。只有一言卡片会联网，从 hitokoto.cn 获取句子，不用一言卡片就不会联网。
+SlideX 不收集任何数据。只有两处会联网：一言卡片从 hitokoto.cn 获取句子；关于页点「检查更新」时问 GitHub 最新测试版是哪次构建。不用这两样就不会联网。
 
 首次打开后在「权限管理」里开启「悬浮窗」，再打开首页的「启用全局负一屏」开关即可使用。其余设置分在「触发设置」「主题外观」「高级设置」「配置管理」里。Android 13 及以上侧载安装的应用，开启无障碍服务前要先在系统的应用信息页右上角菜单里选「允许受限设置」。
 
 ## 编译
 
-仓库的 GitHub Actions 会在每个 PR 和每次推送到 main 时运行单元测试、lint，并编译 APK：
+仓库的 GitHub Actions 只编译签名的发布版 APK，不跑单元测试和 lint，也不再打调试版（2026-12-04 起）。只有改到会进 APK 的文件时才运行；单元测试在本地跑（见下面的命令）。
 
-- 配置了签名密钥时，生成固定签名的发布版，并更新上面的下载链接。需要在仓库 Secrets 里配置 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`
-- 调试版 APK 可以在对应的 Actions 运行页面下载，每次签名都不同，升级前要先卸载旧版
+- 配置了签名密钥时，生成固定签名的发布版；只有合并进 main 后才会更新上面的下载链接，PR 只编译、不发布。需要在仓库 Secrets 里配置 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`
+- 构建号（versionCode）就是这个工作流的运行次数，所以每次构建都能覆盖安装上一次的。不要删掉重建 Android CI 工作流，也不要改它的名字：运行次数会从 1 重新数，新包就装不上去了，只能先卸载
 
 本地编译需要 JDK 17 和 Android SDK（compileSdk 36）：
 

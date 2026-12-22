@@ -20,13 +20,19 @@
     <string name="scene_apps">在这些应用里先显示本页</string>
     <string name="scene_hint">在选中的应用里打开面板时，直接显示这一页，而不是第一页。一个应用只对应一页。</string>
     <string name="page_advanced">高级设置</string>
-    <string name="page_advanced_summary">黑名单/白名单、横屏隐藏、磁贴和桌面快捷方式、通知</string>
+    <string name="page_advanced_summary">黑名单/白名单、横屏隐藏、磁贴和桌面快捷方式、通知和临时隐藏</string>
     <string name="page_config">配置管理</string>
     <string name="page_config_summary">多套配置切换，导出、导入</string>
     <string name="page_about">关于</string>
-    <string name="page_about_summary">版本、项目主页</string>
+    <string name="page_about_summary">版本、检查更新、闪退记录、项目主页</string>
     <string name="setting_show_notification">显示常驻通知</string>
     <string name="show_notification_hint">关闭后通知栏不再显示 SlideX，但后台更容易被系统清理。</string>
+    <string name="setting_temp_hide">临时隐藏多久</string>
+    <string name="temp_hide_hint">常驻通知里有「隐藏几分钟」按钮：边缘手柄或悬浮球先收起来，比如挡住了系统权限弹窗（有悬浮窗时那个弹窗点不了）、看视频玩游戏时；到时间自动出来，点通知能马上恢复。关掉常驻通知就没有这个按钮。</string>
+    <string name="temp_hide_1">1 分钟</string>
+    <string name="temp_hide_5">5 分钟</string>
+    <string name="temp_hide_15">15 分钟</string>
+    <string name="temp_hide_30">30 分钟</string>
 
     <string name="permission_overlay">悬浮窗</string>
     <string name="permission_overlay_desc">必需，用于在其他应用上层显示触发条和面板</string>
@@ -75,6 +81,11 @@
     <string name="ball_square">方形</string>
     <string name="setting_ball_size">大小</string>
     <string name="setting_ball_opacity">不透明度</string>
+    <string name="setting_ball_idle">闲置时</string>
+    <string name="ball_idle_none">不变</string>
+    <string name="ball_idle_fade">变淡</string>
+    <string name="ball_idle_tuck">缩进边缘</string>
+    <string name="ball_idle_hint">3 秒没碰图标后变淡或缩进一半，一碰就恢复。选「缩进边缘」时，图标总是贴在离它较近的一侧。</string>
     <string name="setting_ball_tap">点击图标</string>
     <string name="ball_pull_hint">从图标往屏幕中间横着滑，面板会跟着手指拉出来。想把图标横着挪，先往上或往下拖一点再移。</string>
     <string name="setting_ball_haptics">点击和长按时振动</string>
@@ -173,6 +184,14 @@
     <string name="text_card_background">显示卡片底色</string>
     <string name="text_color">文字颜色</string>
     <string name="text_color_theme">跟随主题</string>
+    <string name="card_width">宽度</string>
+    <string name="card_width_full">整行</string>
+    <string name="card_width_half">半宽</string>
+    <string name="card_width_third">三分之一</string>
+    <string name="card_width_hint">半宽和三分之一的卡片会和后面的卡片并排，一行放不下就换到下一行。编辑时每张卡片都先占满一行。</string>
+    <string name="card_look">这张卡片的样式</string>
+    <string name="card_color">卡片颜色</string>
+    <string name="card_look_hint">选「默认」时和其他卡片一样，跟随「主题外观」里「卡片和图标」的设置。</string>
 
     <string name="panel_open_settings">设置</string>
     <string name="panel_empty_page">这一页还没有卡片。点右上角的编辑按钮或长按卡片标题，可以添加卡片。</string>
@@ -191,7 +210,7 @@
     <string name="new_grid_card_title">新卡片</string>
 
     <string name="card_drag">按住拖动排序</string>
-    <string name="page_edit_hint">点卡片右上角的调节按钮或长按卡片标题，可以单独编辑这张卡片；按住 ≡ 可拖动卡片。添加卡片、页面和页面外观在最下面。</string>
+    <string name="page_edit_hint">点一下卡片就能单独编辑它，宽度、圆角、颜色等都在里面；按住 ≡ 可拖动卡片。编辑时每张卡片都先占满一行。添加卡片、页面和页面外观在最下面。</string>
     <string name="card_edit">编辑这张卡片</string>
     <string name="edit_drag_hint">点图标可改名称，长按图标可拖动换位置；按住卡片右上角的 ≡ 可拖动卡片</string>
     <string name="card_rename">重命名</string>
@@ -338,6 +357,22 @@
     <string name="config_hint">把当前配置导出为 zip 文件，背景图片一起打包，换机或重装时再导入。导入的配置作为新的一套加入，不会覆盖现有的。设置项不在其中；换了手机后，小部件需要重新添加。</string>
     <string name="about_version">%1$s %2$s</string>
     <string name="about_project">项目主页</string>
+    <string name="about_commit">构建提交 %1$s</string>
+    <string name="update_check">检查更新</string>
+    <string name="update_checking">正在检查…</string>
+    <string name="update_latest">已是最新</string>
+    <string name="update_available">有新的测试版（构建提交 %1$s）</string>
+    <string name="update_from_pull_request">你装的是 PR #%1$d 的测试包，最新测试版是 main 上的构建（构建提交 %2$s）</string>
+    <string name="update_none">GitHub 上暂时没有最新测试版，过几分钟再试</string>
+    <string name="update_failed">没查到：%1$s</string>
+    <string name="update_local">本地构建，不检查</string>
+    <string name="update_download">下载新版</string>
+    <string name="crash_title">闪退记录</string>
+    <string name="crash_none">没有闪退记录</string>
+    <string name="crash_summary">一共记下 %1$d 次，最近一次在 %2$s。复制以后发给开发者，就能看到是哪里出的错。</string>
+    <string name="crash_copy">复制</string>
+    <string name="crash_clear">清除</string>
+    <string name="crash_copied">已复制闪退记录</string>
     <string name="about_credits">功能和交互参考已停更的「全局负一屏」，边缘触发参考 Smart Edge（MIT），图标来自 Material Symbols（Apache 2.0），系统开关借助 Shizuku（MIT）。</string>
     <string name="config_export">导出配置</string>
     <string name="config_import">导入配置</string>
@@ -361,6 +396,10 @@
     <string name="notification_channel">常驻服务</string>
     <string name="notification_title">全局负一屏运行中</string>
     <string name="notification_text">点击打开面板</string>
+    <string name="notification_action_hide">隐藏 %1$d 分钟</string>
+    <string name="notification_action_show">恢复显示</string>
+    <string name="notification_hidden_title">已临时隐藏</string>
+    <string name="notification_hidden_text">到时间自动恢复，点这里马上恢复</string>
     <string name="tile_label">SlideX 面板</string>
     <string name="shortcut_open_panel">打开 SlideX 面板</string>
     <string name="shortcut_open_panel_short">打开面板</string>

@@ -11,6 +11,7 @@ import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.PixelFormat
+import android.graphics.drawable.Icon
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
@@ -19,8 +20,10 @@ import android.view.View
 import android.view.WindowManager
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -37,6 +40,11 @@ class PanelService : Service(), SharedPreferences.OnSharedPreferenceChangeListen
 
     /** Where the edge handle is being dragged to: its side and top, saved when it is let go. */
     private var handleDrag: Pair<Side, Int>? = null
+
+    /** While the trigger is hidden from the notification: when it comes back (wall clock), and the wait for it. */
+    private var hiddenUntil = 0L
+    private var showAgainJob: Job? = null
+    private val hidden get() = hiddenUntil != 0L
 
     override fun onBind(intent: Intent?) = null
 
@@ -58,7 +66,13 @@ class PanelService : Service(), SharedPreferences.OnSharedPreferenceChangeListen
             stopSelf()
             return START_NOT_STICKY
         }
-        if (handle == null && ball == null) {
+        when (intent?.action) {
+            ACTION_HIDE -> hideForAWhile()
+            ACTION_SHOW -> showAgain()
+            // The tile and the shortcut still open the panel while the trigger is hidden, and bring it back.
+            ACTION_OPEN_PANEL -> if (hidden) showAgain()
+        }
+        if (handle == null && ball == null && !hidden) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -106,6 +120,12 @@ class PanelService : Service(), SharedPreferences.OnSharedPreferenceChangeListen
             }
             return
         }
+        if (key == Prefs.KEY_TEMP_HIDE_MINUTES) {
+            updateNotification()
+            return
+        }
+        // Hidden from the notification: the trigger comes back with the new settings.
+        if (hidden) return
         if ((prefs.triggerMode == TriggerMode.BALL) != (ball != null)) {
             removeTrigger()
             addTrigger()
@@ -152,6 +172,45 @@ class PanelService : Service(), SharedPreferences.OnSharedPreferenceChangeListen
             !(landscape && prefs.hideInLandscape && !launcher.orientationForced)
         handle?.visibility = if (visible) View.VISIBLE else View.GONE
         ball?.visible = visible
+    }
+
+    /**
+     * Takes the edge handle or the floating icon (and an open panel) off the screen for a few minutes, e.g. when it
+     * covers a system permission dialog, which Android does not let anyone tap through an overlay. The windows are
+     * removed, not just made invisible, so no overlay of SlideX is left on screen.
+     */
+    private fun hideForAWhile() {
+        if (handle == null && ball == null) return
+        val millis = prefs.tempHideMinutes * 60_000L
+        hiddenUntil = System.currentTimeMillis() + millis
+        panel?.remove()
+        removeTrigger()
+        showAgainJob?.cancel()
+        // Waits in steps by the wall clock: a sleeping phone stops the coroutine clock, so one long delay could
+        // bring the trigger back long after the time shown in the notification.
+        showAgainJob = scope.launch {
+            while (true) {
+                val left = hiddenUntil - System.currentTimeMillis()
+                if (left <= 0) break
+                delay(left.coerceAtMost(30_000L))
+            }
+            showAgain()
+        }
+        updateNotification()
+    }
+
+    private fun showAgain() {
+        if (!hidden) return
+        hiddenUntil = 0L
+        showAgainJob?.cancel()
+        showAgainJob = null
+        if (Settings.canDrawOverlays(this)) addTrigger()
+        updateNotification()
+    }
+
+    private fun updateNotification() {
+        if (!prefs.showNotification) return
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
     }
 
     /** A tap on the floating icon opens the panel, or runs the action chosen for it. */
@@ -272,26 +331,48 @@ class PanelService : Service(), SharedPreferences.OnSharedPreferenceChangeListen
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, getString(R.string.notification_channel), NotificationManager.IMPORTANCE_MIN),
         )
-        val openPanel = PendingIntent.getService(
+        fun action(requestCode: Int, name: String) = PendingIntent.getService(
             this,
-            0,
-            Intent(this, PanelService::class.java).setAction(ACTION_OPEN_PANEL),
+            requestCode,
+            Intent(this, PanelService::class.java).setAction(name),
             PendingIntent.FLAG_IMMUTABLE,
         )
-        return Notification.Builder(this, CHANNEL_ID)
+        val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_panel)
-            .setContentTitle(getString(R.string.notification_title))
-            .setContentText(getString(R.string.notification_text))
-            .setContentIntent(openPanel)
             .setOngoing(true)
-            .build()
+        if (hidden) {
+            // Counts down to the time the trigger comes back; a tap brings it back now.
+            val show = action(2, ACTION_SHOW)
+            builder.setContentTitle(getString(R.string.notification_hidden_title))
+                .setContentText(getString(R.string.notification_hidden_text))
+                .setContentIntent(show)
+                .setWhen(hiddenUntil)
+                .setShowWhen(true)
+                .setUsesChronometer(true)
+                .setChronometerCountDown(true)
+                .addAction(notificationAction(getString(R.string.notification_action_show), show))
+        } else {
+            builder.setContentTitle(getString(R.string.notification_title))
+                .setContentText(getString(R.string.notification_text))
+                .setContentIntent(action(0, ACTION_OPEN_PANEL))
+            if (handle != null || ball != null) {
+                val label = getString(R.string.notification_action_hide, prefs.tempHideMinutes)
+                builder.addAction(notificationAction(label, action(1, ACTION_HIDE)))
+            }
+        }
+        return builder.build()
     }
+
+    private fun notificationAction(title: String, intent: PendingIntent) =
+        Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_stat_panel), title, intent).build()
 
     companion object {
         private const val TAG = "PanelService"
         private const val CHANNEL_ID = "service"
         private const val NOTIFICATION_ID = 1
         private const val ACTION_OPEN_PANEL = "io.github.alstarknight.slidex.OPEN_PANEL"
+        private const val ACTION_HIDE = "io.github.alstarknight.slidex.HIDE_FOR_A_WHILE"
+        private const val ACTION_SHOW = "io.github.alstarknight.slidex.SHOW_AGAIN"
         private const val EXTRA_PAGE = "page"
 
         fun start(context: Context) {

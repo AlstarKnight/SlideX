@@ -11,6 +11,9 @@ enum class TriggerMode { EDGE, BALL }
 
 enum class BallShape { CIRCLE, SQUARE }
 
+/** What the floating icon does when it has not been touched for a while: stay, fade, or tuck half into the edge. */
+enum class BallIdle { NONE, FADE, TUCK }
+
 class Prefs(context: Context) {
     private val appContext = context.applicationContext
     val prefs: SharedPreferences =
@@ -102,6 +105,10 @@ class Prefs(context: Context) {
         get() = prefs.getInt(KEY_BALL_OPACITY, 100)
         set(value) = prefs.edit { putInt(KEY_BALL_OPACITY, value) }
 
+    var ballIdle: BallIdle
+        get() = enumPref(KEY_BALL_IDLE, BallIdle.NONE)
+        set(value) = prefs.edit { putString(KEY_BALL_IDLE, value.name) }
+
     /** Center of the floating icon, as fractions of the screen width and height. */
     val ballX: Float get() = prefs.getFloat(KEY_BALL_X, 1f)
     val ballY: Float get() = prefs.getFloat(KEY_BALL_Y, 0.6f)
@@ -156,6 +163,11 @@ class Prefs(context: Context) {
     var showNotification: Boolean
         get() = prefs.getBoolean(KEY_SHOW_NOTIFICATION, true)
         set(value) = prefs.edit { putBoolean(KEY_SHOW_NOTIFICATION, value) }
+
+    /** How many minutes the notification's button hides the edge handle or the floating icon for. */
+    var tempHideMinutes: Int
+        get() = allowedTempHideMinutes(prefs.getInt(KEY_TEMP_HIDE_MINUTES, TEMP_HIDE_MINUTES.first()))
+        set(value) = prefs.edit { putInt(KEY_TEMP_HIDE_MINUTES, value) }
 
     /** Package of the chosen icon pack, or null for the apps' own icons. */
     var iconPack: String?
@@ -214,6 +226,7 @@ class Prefs(context: Context) {
         const val KEY_BALL_SHAPE = "ball_shape"
         const val KEY_BALL_SIZE = "ball_size"
         const val KEY_BALL_OPACITY = "ball_opacity"
+        const val KEY_BALL_IDLE = "ball_idle"
         const val KEY_BALL_X = "ball_x"
         const val KEY_BALL_Y = "ball_y"
         const val KEY_BALL_TAP = "ball_tap"
@@ -223,6 +236,7 @@ class Prefs(context: Context) {
         const val KEY_ACTIVE_CONFIG = "active_config"
         const val KEY_APPEARANCE = "appearance"
         const val KEY_SHOW_NOTIFICATION = "show_notification"
+        const val KEY_TEMP_HIDE_MINUTES = "temp_hide_minutes"
         const val KEY_ICON_PACK = "icon_pack"
         const val KEY_THEME_PRESET = "theme_preset"
         const val KEY_DARK_MODE = "dark_mode"
