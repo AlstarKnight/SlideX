@@ -14,6 +14,9 @@ enum class BallShape { CIRCLE, SQUARE }
 /** What the floating icon does when it has not been touched for a while: stay, fade, or tuck half into the edge. */
 enum class BallIdle { NONE, FADE, TUCK }
 
+/** What the floating icon shows: the panel's color with a panel sign on it, or the app's icon. */
+enum class BallStyle { ACCENT, APP_ICON }
+
 class Prefs(context: Context) {
     private val appContext = context.applicationContext
     val prefs: SharedPreferences =
@@ -174,9 +177,26 @@ class Prefs(context: Context) {
         get() = prefs.getString(KEY_ICON_PACK, null)
         set(value) = prefs.edit { putString(KEY_ICON_PACK, value) }
 
-    var themePreset: ThemePreset
-        get() = enumPref(KEY_THEME_PRESET, ThemePreset.STARRY)
-        set(value) = prefs.edit { putString(KEY_THEME_PRESET, value.name) }
+    /**
+     * The color from the color library that the panel, the edge strip and the floating icon take: an [Accent] or
+     * [ColorLibrary.WALLPAPER]. Before there was one, the look preset stood for it.
+     */
+    var accent: String
+        get() = prefs.getString(KEY_ACCENT, null)
+            ?: prefs.getString(KEY_THEME_PRESET, null)
+                ?.let { name -> ThemePreset.entries.firstOrNull { it.name == name } }
+                ?.let(ColorLibrary::legacy)
+            ?: ColorLibrary.DEFAULT
+        set(value) = prefs.edit { putString(KEY_ACCENT, value) }
+
+    /** Colors the user made, in the order they were added. */
+    var customColors: List<CustomColor>
+        get() = jsonPref<List<CustomColor>>(KEY_CUSTOM_COLORS) ?: emptyList()
+        set(value) = prefs.edit { putString(KEY_CUSTOM_COLORS, json.encodeToString(value.take(MAX_CUSTOM_COLORS))) }
+
+    var ballStyle: BallStyle
+        get() = enumPref(KEY_BALL_STYLE, BallStyle.ACCENT)
+        set(value) = prefs.edit { putString(KEY_BALL_STYLE, value.name) }
 
     var darkMode: DarkMode
         get() = enumPref(KEY_DARK_MODE, DarkMode.SYSTEM)
@@ -238,7 +258,11 @@ class Prefs(context: Context) {
         const val KEY_SHOW_NOTIFICATION = "show_notification"
         const val KEY_TEMP_HIDE_MINUTES = "temp_hide_minutes"
         const val KEY_ICON_PACK = "icon_pack"
+        /** The look preset of earlier versions; only read, to carry it over to [accent]. */
         const val KEY_THEME_PRESET = "theme_preset"
+        const val KEY_ACCENT = "accent"
+        const val KEY_CUSTOM_COLORS = "custom_colors"
+        const val KEY_BALL_STYLE = "ball_style"
         const val KEY_DARK_MODE = "dark_mode"
 
         /** The first config, kept where the only one was before there could be several. */

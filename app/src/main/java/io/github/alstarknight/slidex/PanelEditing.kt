@@ -246,11 +246,18 @@ private val TEXT_COLORS = listOf(
 
 /**
  * The look of the panel page at [pageIndex], edited on the page itself, after the original app's page settings: its
- * own theme, a background picture, and how see-through the page and its cards are. [onPickBackground] leaves the
- * panel for the system photo picker, which cannot show above it.
+ * own color and light or dark, a background picture, and how see-through the page and its cards are; below that, the
+ * picture of every page without one of its own ([panelStyle]). [onPickBackground] leaves the panel for the system
+ * photo picker, which cannot show above it, for this page's picture or, with true, the whole panel's.
  */
 @Composable
-fun PageStyleEditor(pageIndex: Int, style: PageStyle, store: ConfigStore, onPickBackground: () -> Unit) {
+fun PageStyleEditor(
+    pageIndex: Int,
+    style: PageStyle,
+    panelStyle: PageStyle,
+    store: ConfigStore,
+    onPickBackground: (panelWide: Boolean) -> Unit,
+) {
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
     fun update(transform: (PageStyle) -> PageStyle) = store.update { it.setPageStyle(pageIndex, transform) }
@@ -263,11 +270,14 @@ fun PageStyleEditor(pageIndex: Int, style: PageStyle, store: ConfigStore, onPick
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.page_style), style = MaterialTheme.typography.titleMedium)
-            SwitchRow(stringResource(R.string.page_own_theme), style.preset != null || style.darkMode != null) { on ->
-                update { it.copy(preset = if (on) prefs.themePreset else null, darkMode = null) }
+            val ownTheme = style.ownAccent != null || style.darkMode != null
+            SwitchRow(stringResource(R.string.page_own_theme), ownTheme) { on ->
+                update { it.copy(accent = if (on) prefs.accent else null, preset = null, darkMode = null) }
             }
-            if (style.preset != null || style.darkMode != null) {
-                ThemePicker(style.preset) { preset -> update { it.copy(preset = preset) } }
+            if (ownTheme) {
+                AccentPicker(style.ownAccent ?: prefs.accent) { accent ->
+                    update { it.copy(accent = accent, preset = null) }
+                }
                 ChoiceRow(
                     stringResource(R.string.setting_dark_mode),
                     listOf(
@@ -282,7 +292,7 @@ fun PageStyleEditor(pageIndex: Int, style: PageStyle, store: ConfigStore, onPick
             HorizontalDivider()
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
-                    onClick = onPickBackground,
+                    onClick = { onPickBackground(false) },
                     modifier = Modifier.weight(1f),
                     colors = outlinedButtonColors(),
                     border = outlinedButtonBorder(),
@@ -329,7 +339,60 @@ fun PageStyleEditor(pageIndex: Int, style: PageStyle, store: ConfigStore, onPick
                 TRANSPARENCY_RANGE,
             ) { value -> update { it.copy(cardTransparency = value) } }
             Hint(stringResource(R.string.transparency_hint))
+            HorizontalDivider()
+            PanelBackgroundEditor(panelStyle, store) { onPickBackground(true) }
         }
+    }
+}
+
+/**
+ * The picture behind every page that has none of its own: pick, change or remove it, how it fills a page, and how
+ * see-through the cards over it are.
+ */
+@Composable
+private fun PanelBackgroundEditor(style: PageStyle, store: ConfigStore, onPick: () -> Unit) {
+    fun update(transform: (PageStyle) -> PageStyle) = store.update { it.setPanelStyle(transform) }
+    Text(stringResource(R.string.panel_background), style = MaterialTheme.typography.titleSmall)
+    Hint(stringResource(R.string.panel_background_hint))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(
+            onClick = onPick,
+            modifier = Modifier.weight(1f),
+            colors = outlinedButtonColors(),
+            border = outlinedButtonBorder(),
+        ) {
+            Text(stringResource(if (style.background == null) R.string.background_pick else R.string.background_change))
+        }
+        if (style.background != null) {
+            OutlinedButton(
+                onClick = {
+                    update { it.copy(background = null) }
+                    store.deleteUnused()
+                },
+                modifier = Modifier.weight(1f),
+                colors = outlinedButtonColors(),
+                border = outlinedButtonBorder(),
+            ) {
+                Text(stringResource(R.string.background_remove))
+            }
+        }
+    }
+    if (style.background != null) {
+        ChoiceRow(
+            stringResource(R.string.background_fit),
+            listOf(
+                BackgroundFit.CROP to R.string.fit_crop,
+                BackgroundFit.FILL_WIDTH to R.string.fit_fill_width,
+                BackgroundFit.STRETCH to R.string.fit_stretch,
+            ),
+            style.backgroundFit,
+        ) { fit -> update { it.copy(backgroundFit = fit) } }
+        SliderRow(
+            stringResource(R.string.card_transparency),
+            "%",
+            style.cardTransparency,
+            TRANSPARENCY_RANGE,
+        ) { value -> update { it.copy(cardTransparency = value) } }
     }
 }
 

@@ -284,4 +284,31 @@ class ConfigTest {
         assertEquals(setOf("tv.danmaku.bili"), moved.pages[1].sceneApps)
         assertEquals(0, scenes.movePage(1, -1).scenePage("com.tencent.mm"))
     }
+
+    @Test
+    fun oldLookPresetsReadAsColors() {
+        val text = """{"pages":[{"cards":[],"style":{"preset":"PAPER","darkMode":"DARK"}},{"cards":[]}]}"""
+        val old = parseConfig(text)
+        assertEquals("#3e63dd", old.pages[0].style.ownAccent)
+        assertEquals(null, old.pages[1].style.ownAccent)
+        val picked = old.setPageStyle(0) { it.copy(accent = ColorLibrary.WALLPAPER, preset = null) }
+        assertEquals(ColorLibrary.WALLPAPER, parseConfig(picked.toJson()).pages[0].style.ownAccent)
+    }
+
+    @Test
+    fun panelPictureShowsOnPagesWithoutTheirOwn() {
+        val withPictures = config
+            .setPanelStyle {
+                it.copy(background = "panel.jpg", backgroundFit = BackgroundFit.STRETCH, cardTransparency = 35)
+            }
+            .setPageStyle(1) { it.copy(background = "own.png") }
+        assertEquals(withPictures, parseConfig(withPictures.toJson()))
+        assertEquals(setOf("panel.jpg", "own.png"), withPictures.backgrounds())
+        val first = withPictures.lookOf(withPictures.pages[0])
+        assertEquals("panel.jpg", first.background)
+        assertEquals(BackgroundFit.STRETCH, first.backgroundFit)
+        assertEquals(35, first.cardTransparency)
+        assertEquals(withPictures.pages[1].style, withPictures.lookOf(withPictures.pages[1]))
+        assertEquals(config.pages[0].style, config.lookOf(config.pages[0]))
+    }
 }

@@ -38,7 +38,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -436,6 +435,15 @@ private fun FloatingBallSettings(prefs: Prefs, accessibilityEnabled: Boolean) {
             shape = it
             prefs.ballShape = it
         }
+        var ballStyle by remember { mutableStateOf(prefs.ballStyle) }
+        ChoiceRow(
+            stringResource(R.string.setting_ball_style),
+            listOf(BallStyle.ACCENT to R.string.ball_style_accent, BallStyle.APP_ICON to R.string.ball_style_app_icon),
+            ballStyle,
+        ) {
+            ballStyle = it
+            prefs.ballStyle = it
+        }
         SliderRow(stringResource(R.string.setting_ball_size), "dp", prefs.ballSizeDp, 32..96) { prefs.ballSizeDp = it }
         SliderRow(stringResource(R.string.setting_ball_opacity), "%", prefs.ballOpacityPercent, 30..100) {
             prefs.ballOpacityPercent = it
@@ -489,11 +497,19 @@ private fun FloatingBallSettings(prefs: Prefs, accessibilityEnabled: Boolean) {
 private fun ThemeSettings(prefs: Prefs) {
     SectionTitle(stringResource(R.string.section_theme))
     Section {
-        var preset by remember { mutableStateOf(prefs.themePreset) }
-        ThemePicker(preset) {
-            preset = it
-            prefs.themePreset = it
+        var accent by remember { mutableStateOf(prefs.accent) }
+        Text(stringResource(R.string.setting_accent))
+        AccentPicker(accent) {
+            accent = it
+            prefs.accent = it
         }
+        Hint(stringResource(R.string.accent_hint))
+        var fromPicture by remember { mutableStateOf(prefs.appearance.accentFromPicture) }
+        SwitchRow(stringResource(R.string.setting_accent_from_picture), fromPicture) { on ->
+            fromPicture = on
+            prefs.appearance = prefs.appearance.copy(accentFromPicture = on)
+        }
+        Hint(stringResource(R.string.accent_from_picture_hint))
         var darkMode by remember { mutableStateOf(prefs.darkMode) }
         ChoiceRow(
             stringResource(R.string.setting_dark_mode),
@@ -545,7 +561,7 @@ private fun AppearanceSettings(prefs: Prefs) {
     // A reset starts the controls over from the defaults.
     key(resets) {
         val start = remember { prefs.appearance }
-        val radius = start.cardRadiusDp ?: prefs.themePreset.cardRadius.value.roundToInt()
+        val radius = start.cardRadiusDp ?: DEFAULT_CARD_RADIUS_DP
         SliderRow(stringResource(R.string.setting_card_radius), "dp", radius, CARD_RADIUS_RANGE) { value ->
             change { it.copy(cardRadiusDp = value) }
         }
@@ -1262,43 +1278,6 @@ private fun actionLabel(action: Action?): String = stringResource(action?.labelR
 @Composable
 fun Hint(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-/** One tile per preset, showing a swatch of its accent. */
-@Composable
-fun ThemePicker(selected: ThemePreset?, onSelect: (ThemePreset) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ThemePreset.entries.forEach { preset ->
-            val shape = RoundedCornerShape(12.dp)
-            Column(
-                Modifier
-                    .weight(1f)
-                    .clip(shape)
-                    .border(
-                        if (preset == selected) 2.dp else 1.dp,
-                        if (preset == selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                        shape,
-                    )
-                    .clickable { onSelect(preset) }
-                    .padding(vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Box(
-                    Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(presetSwatch(preset)),
-                )
-                Text(
-                    stringResource(preset.labelRes),
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
 }
 
 /** A title with one chip per option below it. */

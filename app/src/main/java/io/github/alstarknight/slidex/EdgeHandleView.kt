@@ -3,8 +3,10 @@ package io.github.alstarknight.slidex
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.Shader
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -41,10 +43,19 @@ class EdgeHandleView(
             invalidate()
         }
 
+    /** The panel's color, which the strip takes, top to bottom when it is a gradient. */
+    var accent = Accent(listOf(0x888888))
+        set(value) {
+            if (value == field) return
+            field = value
+            movingPaint.color = (MOVING_ALPHA shl 24) or value.colors.first()
+            invalidate()
+        }
+
     private val density = resources.displayMetrics.density
     private val openThresholdPx = 24 * density
     private val stripWidthPx = 4 * density
-    private val stripPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x99888888.toInt() }
+    private val stripPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { alpha = STRIP_ALPHA }
     private val movingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x66888888 }
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
@@ -122,6 +133,22 @@ class EdgeHandleView(
         }
         if (!showStrip && !moving) return
         val left = if (side == Side.LEFT) 0f else width - stripWidthPx
+        val colors = accent.colors.map { it or OPAQUE }
+        if (colors.size == 1) {
+            stripPaint.shader = null
+            stripPaint.color = colors[0]
+        } else {
+            val stops = accent.stops().toFloatArray()
+            stripPaint.shader =
+                LinearGradient(0f, 0f, 0f, height.toFloat(), colors.toIntArray(), stops, Shader.TileMode.CLAMP)
+        }
+        stripPaint.alpha = STRIP_ALPHA
         canvas.drawRoundRect(left, 0f, left + stripWidthPx, height.toFloat(), stripWidthPx, stripWidthPx, stripPaint)
+    }
+
+    private companion object {
+        const val OPAQUE = -0x1000000
+        const val STRIP_ALPHA = 230
+        const val MOVING_ALPHA = 0x66
     }
 }

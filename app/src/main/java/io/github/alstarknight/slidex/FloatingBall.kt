@@ -3,10 +3,13 @@ package io.github.alstarknight.slidex
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.Point
 import android.graphics.Rect
+import android.graphics.Shader
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.os.Build
 import android.view.Gravity
@@ -134,6 +137,11 @@ class FloatingBall(
         val top = centeredOffset(screen.y, size, prefs.ballY)
         params.y = aboveKeyboard(top, size, keyboardTop, (KEYBOARD_GAP_DP * density).roundToInt())
         view.shape = prefs.ballShape
+        view.accent = if (prefs.ballStyle == BallStyle.ACCENT) {
+            resolveAccent(view.context, prefs.accent, prefs.isDark(view.context))
+        } else {
+            null
+        }
         view.alpha = prefs.ballOpacityPercent / 100f * if (idle && idleLook == BallIdle.FADE) IDLE_ALPHA else 1f
         view.isHapticFeedbackEnabled = prefs.ballHaptics
     }
@@ -264,7 +272,18 @@ private class BallView(
             invalidate()
         }
 
+    /** The panel's color to fill the icon with, under a panel sign; null shows the app's icon. */
+    var accent: Accent? = null
+        set(value) {
+            if (value == field) return
+            field = value
+            updateFill()
+            invalidate()
+        }
+
     private val icon = ContextCompat.getDrawable(context, R.mipmap.ic_launcher)
+    private val sign = ContextCompat.getDrawable(context, R.drawable.ic_stat_panel)?.mutate()
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val clip = Path()
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private var downX = 0f
@@ -280,6 +299,23 @@ private class BallView(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         updateClip()
+        updateFill()
+    }
+
+    /** The color, or its gradient across the icon at its angle, and a panel sign that reads on it. */
+    private fun updateFill() {
+        val color = accent ?: return
+        val colors = color.colors.map { it or OPAQUE }
+        if (colors.size == 1 || width == 0) {
+            fill.shader = null
+            fill.color = colors[0]
+        } else {
+            val line = gradientLine(color.angle, width.toFloat(), height.toFloat())
+            val stops = color.stops().toFloatArray()
+            fill.shader =
+                LinearGradient(line[0], line[1], line[2], line[3], colors.toIntArray(), stops, Shader.TileMode.CLAMP)
+        }
+        sign?.setTint(if (color.prefersDarkContent) DARK_SIGN else WHITE)
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -302,6 +338,18 @@ private class BallView(
     }
 
     override fun onDraw(canvas: Canvas) {
+        if (accent != null) {
+            canvas.save()
+            canvas.clipPath(clip)
+            canvas.drawPaint(fill)
+            canvas.restore()
+            sign?.let {
+                val inset = (width * SIGN_INSET).roundToInt()
+                it.setBounds(inset, inset, width - inset, height - inset)
+                it.draw(canvas)
+            }
+            return
+        }
         val drawable = icon ?: return
         canvas.save()
         canvas.clipPath(clip)
@@ -370,5 +418,11 @@ private class BallView(
     private companion object {
         /** Corner radius of the square shape, as a fraction of the icon size. */
         const val SQUARE_CORNER = 0.22f
+
+        /** Space around the panel sign on a colored icon, as a fraction of the icon size. */
+        const val SIGN_INSET = 0.27f
+        const val OPAQUE = -0x1000000
+        const val WHITE = -0x1
+        const val DARK_SIGN = -0xe3e3e1
     }
 }

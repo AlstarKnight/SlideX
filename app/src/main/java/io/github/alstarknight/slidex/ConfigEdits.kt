@@ -19,8 +19,24 @@ fun PanelConfig.setSceneApps(index: Int, apps: Set<String>): PanelConfig =
 fun PanelConfig.scenePage(app: String?): Int =
     pages.indexOfFirst { app != null && app in it.sceneApps }.coerceAtLeast(0)
 
-/** Pictures still used as a page background; any other saved picture can be deleted. */
-fun PanelConfig.backgrounds(): Set<String> = pages.mapNotNullTo(mutableSetOf()) { it.style.background }
+/** Pictures still used as a background, by a page or the whole panel; any other saved picture can be deleted. */
+fun PanelConfig.backgrounds(): Set<String> =
+    pages.mapNotNullTo(mutableSetOf()) { it.style.background } + listOfNotNull(panelStyle.background)
+
+fun PanelConfig.setPanelStyle(transform: (PageStyle) -> PageStyle): PanelConfig =
+    copy(panelStyle = transform(panelStyle))
+
+/** How [page] looks: its own style, with the whole panel's picture when it has none of its own. */
+fun PanelConfig.lookOf(page: Page): PageStyle {
+    val picture = panelStyle.background
+    if (page.style.background != null || picture == null) return page.style
+    return page.style.copy(
+        background = picture,
+        backgroundFit = panelStyle.backgroundFit,
+        backgroundTransparency = panelStyle.backgroundTransparency,
+        cardTransparency = panelStyle.cardTransparency,
+    )
+}
 
 fun PanelConfig.addCard(pageIndex: Int, card: Card): PanelConfig =
     copy(pages = pages.mapIndexed { i, page -> if (i == pageIndex) page.copy(cards = page.cards + card) else page })
