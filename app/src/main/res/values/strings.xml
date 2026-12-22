@@ -20,13 +20,19 @@
     <string name="scene_apps">在这些应用里先显示本页</string>
     <string name="scene_hint">在选中的应用里打开面板时，直接显示这一页，而不是第一页。一个应用只对应一页。</string>
     <string name="page_advanced">高级设置</string>
-    <string name="page_advanced_summary">黑名单/白名单、横屏隐藏、磁贴和桌面快捷方式、通知</string>
+    <string name="page_advanced_summary">黑名单/白名单、横屏隐藏、磁贴和桌面快捷方式、通知和临时隐藏</string>
     <string name="page_config">配置管理</string>
     <string name="page_config_summary">多套配置切换，导出、导入</string>
     <string name="page_about">关于</string>
     <string name="page_about_summary">版本、检查更新、闪退记录、项目主页</string>
     <string name="setting_show_notification">显示常驻通知</string>
     <string name="show_notification_hint">关闭后通知栏不再显示 SlideX，但后台更容易被系统清理。</string>
+    <string name="setting_temp_hide">临时隐藏多久</string>
+    <string name="temp_hide_hint">常驻通知里有「隐藏几分钟」按钮：边缘手柄或悬浮球先收起来，比如挡住了系统权限弹窗（有悬浮窗时那个弹窗点不了）、看视频玩游戏时；到时间自动出来，点通知能马上恢复。关掉常驻通知就没有这个按钮。</string>
+    <string name="temp_hide_1">1 分钟</string>
+    <string name="temp_hide_5">5 分钟</string>
+    <string name="temp_hide_15">15 分钟</string>
+    <string name="temp_hide_30">30 分钟</string>
 
     <string name="permission_overlay">悬浮窗</string>
     <string name="permission_overlay_desc">必需，用于在其他应用上层显示触发条和面板</string>
@@ -390,6 +396,10 @@
     <string name="notification_channel">常驻服务</string>
     <string name="notification_title">全局负一屏运行中</string>
     <string name="notification_text">点击打开面板</string>
+    <string name="notification_action_hide">隐藏 %1$d 分钟</string>
+    <string name="notification_action_show">恢复显示</string>
+    <string name="notification_hidden_title">已临时隐藏</string>
+    <string name="notification_hidden_text">到时间自动恢复，点这里马上恢复</string>
     <string name="tile_label">SlideX 面板</string>
     <string name="shortcut_open_panel">打开 SlideX 面板</string>
     <string name="shortcut_open_panel_short">打开面板</string>
