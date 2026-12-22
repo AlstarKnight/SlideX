@@ -13,6 +13,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalContext
@@ -35,17 +36,48 @@ import kotlin.math.roundToInt
 object BackgroundImages {
     private const val DIR = "backgrounds"
     private const val JPEG_QUALITY = 90
+    private const val LOOK_SIZE = 32
+    private const val LOOK_CACHE_SIZE = 32
 
     private val cache = object : LruCache<String, ImageBitmap>((Runtime.getRuntime().maxMemory() / 8).toInt()) {
         override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
     }
 
+    private val looks = LruCache<String, PictureLook>(LOOK_CACHE_SIZE)
+
     fun cached(name: String): ImageBitmap? = cache.get(name)
 
-    /** The saved picture called [name], or null when it is missing or cannot be read. */
+    fun cachedLook(name: String): PictureLook? = looks.get(name)
+
+    /**
+     * How light the saved picture called [name] is and its most colorful color; worked out once and kept while the app
+     * runs. Null when the picture is missing.
+     */
+    fun look(context: Context, name: String): PictureLook? {
+        looks.get(name)?.let { return it }
+        val picture = load(context, name) ?: return null
+        // Known by now when it was just loaded, but not for a picture that was just imported.
+        return looks.get(name) ?: lookOf(picture.asAndroidBitmap()).also { looks.put(name, it) }
+    }
+
+    /** The look of [picture], from a 32 by 32 copy. */
+    private fun lookOf(picture: Bitmap): PictureLook {
+        val small = Bitmap.createScaledBitmap(picture, LOOK_SIZE, LOOK_SIZE, true)
+        val pixels = IntArray(LOOK_SIZE * LOOK_SIZE)
+        small.getPixels(pixels, 0, LOOK_SIZE, 0, 0, LOOK_SIZE, LOOK_SIZE)
+        if (small !== picture) small.recycle()
+        return pictureLook(pixels)
+    }
+
+    /**
+     * The saved picture called [name], or null when it is missing or cannot be read. A page's theme and its background
+     * ask for it at the same time: one waits for the other, so it is decoded once and both have what they need together.
+     */
+    @Synchronized
     fun load(context: Context, name: String): ImageBitmap? {
         cache.get(name)?.let { return it }
         val bitmap = BitmapFactory.decodeFile(file(context, name).path) ?: return null
+        looks.put(name, lookOf(bitmap))
         return bitmap.asImageBitmap().also { cache.put(name, it) }
     }
 
@@ -83,6 +115,7 @@ object BackgroundImages {
             if (file.name !in used) {
                 file.delete()
                 cache.remove(file.name)
+                looks.remove(file.name)
             }
         }
     }
@@ -130,6 +163,17 @@ fun rememberBackground(name: String): ImageBitmap? {
         value = BackgroundImages.cached(name) ?: withContext(Dispatchers.IO) { BackgroundImages.load(context, name) }
     }
     return picture
+}
+
+/** How light the saved picture called [name] is and its color, worked out off the main thread; null until then. */
+@Composable
+fun rememberPictureLook(name: String): PictureLook? {
+    val context = LocalContext.current
+    val look by produceState(BackgroundImages.cachedLook(name), name) {
+        value = BackgroundImages.cachedLook(name)
+            ?: withContext(Dispatchers.IO) { BackgroundImages.look(context, name) }
+    }
+    return look
 }
 
 /** Fills the area with a page's [color], or with its [picture] laid out by [fit], [opacity] times as opaque. */

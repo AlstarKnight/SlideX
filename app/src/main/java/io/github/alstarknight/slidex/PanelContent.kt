@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -74,9 +75,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.Painter
@@ -132,6 +134,7 @@ fun PanelContent(
     var addingToCard by remember { mutableStateOf<String?>(null) }
     // The icon being renamed: its card's id and its index in the card.
     var renamingItem by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    var editingAccent by remember { mutableStateOf<AccentEdit?>(null) }
     var showingDrawer by remember { mutableStateOf(false) }
     // The page whose scene apps are being picked.
     var pickingSceneApps by remember { mutableStateOf<Int?>(null) }
@@ -150,9 +153,10 @@ fun PanelContent(
         // Every page brings its own background, which slides in and out with it.
         HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { pageIndex ->
             val page = config.pages.getOrNull(pageIndex) ?: return@HorizontalPager
-            PageTheme(page.style, baseTheme) {
+            val look = config.lookOf(page)
+            PageTheme(look, baseTheme) {
                 Box(Modifier.fillMaxSize()) {
-                    PageBackground(page.style)
+                    PageBackground(look)
                     Column(
                         Modifier
                             .fillMaxSize()
@@ -234,7 +238,7 @@ fun PanelContent(
                                             onRenameItem = { index -> renamingItem = card.id to index },
                                             onClose = onClose,
                                             cardOpacity = 1f -
-                                                page.style.cardTransparency.coerceIn(TRANSPARENCY_RANGE) / 100f,
+                                                look.cardTransparency.coerceIn(TRANSPARENCY_RANGE) / 100f,
                                         )
                                     }
                                 }
@@ -284,8 +288,14 @@ fun PanelContent(
                                     )
                                 }
                                 item {
-                                    PageStyleEditor(pageIndex, page.style, store) {
-                                        val intent = BackgroundPickerActivity.intent(context, pageIndex)
+                                    PageStyleEditor(
+                                        pageIndex,
+                                        page.style,
+                                        config.panelStyle,
+                                        store,
+                                        onEditAccent = { editingAccent = it },
+                                    ) { panelWide ->
+                                        val intent = BackgroundPickerActivity.intent(context, pageIndex, panelWide)
                                         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                                         onClose()
                                     }
@@ -298,7 +308,7 @@ fun PanelContent(
             }
         }
         // The header takes the look of the page in view.
-        PageTheme(config.pages.getOrNull(pagerState.currentPage)?.style ?: PageStyle(), baseTheme) {
+        PageTheme(config.pages.getOrNull(pagerState.currentPage)?.let { config.lookOf(it) } ?: PageStyle(), baseTheme) {
             PanelHeader(
                 pageLabel = if (config.pages.size > 1) "${pagerState.currentPage + 1} / ${config.pages.size}" else null,
                 editing = editingPage || editingCard != null,
@@ -361,13 +371,37 @@ fun PanelContent(
                 )
             }
         }
+        editingAccent?.let { edit -> AccentEditor(edit, inPanel = true) { editingAccent = null } }
     }
 }
 
-/** Asks for an icon's new name over the panel; the panel is a window of its own, so this is not a dialog window. */
+/** Asks for an icon's new name over the panel. */
 @Composable
 private fun RenameItemDialog(label: String, onRename: (String) -> Unit, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf(label) }
+    PanelDialog(onDismiss) {
+        Text(stringResource(R.string.item_rename), style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { onRename(text.trim()) }),
+        )
+        Row(Modifier.align(Alignment.End)) {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            TextButton(onClick = { onRename(text.trim()) }) { Text(stringResource(R.string.done)) }
+        }
+    }
+}
+
+/**
+ * A dialog drawn over the panel. The panel is a window of the service's, which has no activity to open a dialog window
+ * from: an AlertDialog or Dialog in the panel crashes the app.
+ */
+@Composable
+fun PanelDialog(onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     BackHandler(onBack = onDismiss)
     Box(
         Modifier
@@ -377,27 +411,13 @@ private fun RenameItemDialog(label: String, onRename: (String) -> Unit, onDismis
         contentAlignment = Alignment.Center,
     ) {
         Card(
-            Modifier
+            modifier
                 .fillMaxWidth()
                 .padding(24.dp)
                 // Taps on the card stay on it instead of closing it.
                 .pointerInput(Unit) { detectTapGestures() },
         ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.item_rename), style = MaterialTheme.typography.titleMedium)
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { onRename(text.trim()) }),
-                )
-                Row(Modifier.align(Alignment.End)) {
-                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
-                    TextButton(onClick = { onRename(text.trim()) }) { Text(stringResource(R.string.done)) }
-                }
-            }
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
         }
     }
 }
@@ -411,7 +431,6 @@ private fun PanelHeader(pageLabel: String?, editing: Boolean, onToggleEditing: (
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             .height(HEADER_HEIGHT)
-            .drawBehind { if (extras.stars) drawStars() }
             .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -521,7 +540,6 @@ private fun PanelCard(
                     containerColor = (ownColor ?: colors.surfaceContainerHighest).copy(alpha = cardOpacity),
                     contentColor = colors.onSurface,
                 ),
-                border = LocalThemeExtras.current.cardBorder,
             ) {
                 Column(Modifier.padding(horizontal = padding.dp, vertical = (padding * 2 / 3).dp)) {
                     if (editing || pageEditing || card.showTitle) {
@@ -556,7 +574,7 @@ private fun PanelCard(
 /** The theme's light or dark colors, whichever read on a card's own [color]; the page's when it has none. */
 @Composable
 private fun CardTheme(color: Color?, content: @Composable () -> Unit) {
-    if (color == null) content() else PresetTheme(LocalThemeExtras.current.preset, color.luminance() < 0.5f, content)
+    if (color == null) content() else AccentTheme(LocalThemeExtras.current.accent, color.luminance() < 0.5f, content)
 }
 
 /** What a card shows under its title. */
@@ -1059,13 +1077,16 @@ fun ItemIcon(item: Item, size: Dp, switchedOn: Boolean? = null) {
 @Composable
 private fun BadgeIcon(item: Item, size: Dp, switchedOn: Boolean?) {
     val colors = MaterialTheme.colorScheme
+    val extras = LocalThemeExtras.current
     val appearance = LocalAppearance.current
     // A color set in the settings, with text that reads on it.
-    fun custom(hex: String) = appearanceColor(hex).let { it to contentColorOn(it) }
+    fun custom(hex: String): Pair<Brush, Color> = appearanceColor(hex).let { SolidColor(it) to contentColorOn(it) }
     val (background, content) = when (switchedOn) {
-        null -> colors.primaryContainer to colors.onPrimaryContainer
-        true -> appearance.switchOnColor?.let(::custom) ?: (colors.primary to colors.onPrimary)
-        false -> appearance.switchOffColor?.let(::custom) ?: (colors.surfaceVariant to colors.onSurfaceVariant)
+        null -> SolidColor(colors.primaryContainer) to colors.onPrimaryContainer
+        // A switch that is on shows the page's color, gradient and all.
+        true -> appearance.switchOnColor?.let(::custom) ?: (extras.accentBrush to extras.onAccent)
+        false -> appearance.switchOffColor?.let(::custom)
+            ?: (SolidColor(colors.surfaceVariant) to colors.onSurfaceVariant)
     }
     Box(
         Modifier

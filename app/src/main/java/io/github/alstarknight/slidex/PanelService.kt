@@ -276,6 +276,7 @@ class PanelService : Service(), SharedPreferences.OnSharedPreferenceChangeListen
     private fun applyHandleStyle(view: EdgeHandleView) {
         view.side = prefs.side
         view.showStrip = prefs.showHandle
+        view.accent = resolveAccent(this, prefs.accent, prefs.isDark(this))
     }
 
     private fun handleLayoutParams(): WindowManager.LayoutParams {

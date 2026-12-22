@@ -18,10 +18,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -116,10 +114,9 @@ private fun BatteryInfo() {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    LinearProgressIndicator(
-        progress = { percent / 100f },
-        modifier = Modifier.fillMaxWidth(),
-        color = if (percent <= LOW_BATTERY_PERCENT) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+    AccentBar(
+        progress = percent / 100f,
+        color = if (percent <= LOW_BATTERY_PERCENT) MaterialTheme.colorScheme.error else null,
     )
     Text(
         stringResource(R.string.battery_details, temperature, voltage, stringResource(health)),
@@ -283,10 +280,7 @@ private fun UsageRow(label: Int, available: Long, total: Long) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        LinearProgressIndicator(
-            progress = { if (total > 0) (total - available).toFloat() / total else 0f },
-            modifier = Modifier.fillMaxWidth(),
-        )
+        AccentBar(progress = if (total > 0) (total - available).toFloat() / total else 0f)
     }
 }
 

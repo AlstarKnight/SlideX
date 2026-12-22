@@ -6,7 +6,12 @@ import kotlinx.serialization.json.Json
 
 /** Everything the panel shows: pages of cards. Stored as JSON and used for import/export. */
 @Serializable
-data class PanelConfig(val version: Int = 1, val pages: List<Page> = listOf(Page()))
+data class PanelConfig(
+    val version: Int = 1,
+    val pages: List<Page> = listOf(Page()),
+    /** The background picture of every page that has none of its own, with its fit and see-through cards. */
+    val panelStyle: PageStyle = PageStyle(),
+)
 
 @Serializable
 data class Page(
@@ -19,8 +24,10 @@ data class Page(
 /** How one page looks; every page can have its own. */
 @Serializable
 data class PageStyle(
-    /** Look preset of this page, or null to follow the one chosen in the settings. */
+    /** Look preset of earlier versions; read as its color by [ownAccent], never written any more. */
     val preset: ThemePreset? = null,
+    /** This page's color from the color library, as [Accent] writes it, or null to follow the settings. */
+    val accent: String? = null,
     /** LIGHT or DARK, or null to follow the settings. */
     val darkMode: DarkMode? = null,
     /** Picture behind the page: a file name under `files/backgrounds`, or null for the theme color. */
@@ -47,7 +54,16 @@ enum class BackgroundFit {
 
 val TRANSPARENCY_RANGE = 0..100
 
-/** Look presets, after the interface styles of Minipad Next. */
+/** The page's own color, also when it comes from a look preset of an earlier version. */
+val PageStyle.ownAccent: String? get() = accent ?: preset?.let(ColorLibrary::legacy)
+
+/** How see-through cards start out over a picture set for the whole panel, in percent. */
+const val PICTURE_CARD_TRANSPARENCY = 35
+
+/**
+ * Look presets of earlier versions, after the interface styles of Minipad Next. The color library took their place;
+ * they stay so older settings and configs still read, see [ColorLibrary.legacy].
+ */
 @Serializable
 enum class ThemePreset {
     /** Blue-purple gradients; "dreamy" when light, a starry night when dark. */

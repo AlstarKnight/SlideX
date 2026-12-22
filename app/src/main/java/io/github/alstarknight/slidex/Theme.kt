@@ -2,10 +2,13 @@ package io.github.alstarknight.slidex
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.os.Build
-import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
@@ -26,49 +29,51 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.LinearGradientShader
+import androidx.compose.ui.graphics.Shader
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.toColorInt
 import kotlinx.serialization.Serializable
 
-@get:StringRes
-val ThemePreset.labelRes: Int
-    get() = when (this) {
-        ThemePreset.STARRY -> R.string.theme_starry
-        ThemePreset.MATERIAL -> R.string.theme_material
-        ThemePreset.PAPER -> R.string.theme_paper
-        ThemePreset.CLASSIC -> R.string.theme_classic
-    }
+/** Corner radius of the cards unless one is set in the settings. */
+const val DEFAULT_CARD_RADIUS_DP = 20
 
-val ThemePreset.cardRadius: Dp
-    get() = when (this) {
-        ThemePreset.STARRY -> 22.dp
-        ThemePreset.MATERIAL -> 24.dp
-        ThemePreset.PAPER -> 12.dp
-        ThemePreset.CLASSIC -> 10.dp
-    }
-
-/** What a preset adds on top of the Material color scheme and shapes. */
+/** What the panel's look adds on top of the Material color scheme and shapes. */
 @Immutable
 data class ThemeExtras(
     val dark: Boolean,
-    val preset: ThemePreset,
+    /** The color as written in the color library, so a card with a color of its own can keep it. */
+    val accent: String,
+    /** The color to paint with: its gradient, or its one color. */
+    val accentBrush: Brush,
+    /** Icons and text on [accentBrush]: dark on a pale color, white otherwise. */
+    val onAccent: Color,
+    /** [accentBrush] for bars, with pale or dark colors made to stand out from the track. */
+    val barBrush: Brush,
     /** Gradient for the app title, or null for the plain text color. */
     val titleBrush: Brush?,
-    /** Whether to sprinkle stars behind the panel header. */
-    val stars: Boolean,
-    val cardBorder: BorderStroke?,
 )
 
 val LocalThemeExtras = staticCompositionLocalOf {
-    ThemeExtras(dark = false, preset = ThemePreset.STARRY, titleBrush = null, stars = false, cardBorder = null)
+    ThemeExtras(
+        dark = false,
+        accent = ColorLibrary.DEFAULT,
+        accentBrush = SolidColor(Color(0xFF4F6BEF)),
+        onAccent = Color.White,
+        barBrush = SolidColor(Color(0xFF4F6BEF)),
+        titleBrush = null,
+    )
 }
 
 /**
@@ -92,6 +97,8 @@ data class Appearance(
     val backgroundColor: String? = null,
     val switchOnColor: String? = null,
     val switchOffColor: String? = null,
+    /** Whether a page with a background picture takes the picture's most colorful color as its color. */
+    val accentFromPicture: Boolean = false,
 )
 
 val CARD_RADIUS_RANGE = 0..32
@@ -146,12 +153,12 @@ fun filterChipBorder(selected: Boolean) = FilterChipDefaults.filterChipBorder(
 fun AppTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
-    var preset by remember { mutableStateOf(prefs.themePreset) }
+    var accent by remember { mutableStateOf(prefs.accent) }
     var mode by remember { mutableStateOf(prefs.darkMode) }
     var appearance by remember { mutableStateOf(prefs.appearance) }
     DisposableEffect(prefs) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
-            preset = prefs.themePreset
+            accent = prefs.accent
             mode = prefs.darkMode
             appearance = prefs.appearance
         }
@@ -159,37 +166,49 @@ fun AppTheme(content: @Composable () -> Unit) {
         onDispose { prefs.prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     CompositionLocalProvider(LocalAppearance provides appearance) {
-        PresetTheme(preset, mode.isDark(), content)
+        AccentTheme(accent, mode.isDark(), content)
     }
 }
 
-/** The Material theme and extras of one preset; pages with a look of their own use it too. */
+/**
+ * The minimal light or dark theme with [accent], a color of the color library, laid over it; pages and cards with a
+ * look of their own use it too.
+ */
 @Composable
-fun PresetTheme(preset: ThemePreset, dark: Boolean, content: @Composable () -> Unit) {
+fun AccentTheme(accent: String, dark: Boolean, content: @Composable () -> Unit) {
     val context = LocalContext.current
-    val colors = remember(preset, dark) { colorScheme(context, preset, dark) }
+    val color = remember(accent, dark) { resolveAccent(context, accent, dark) }
+    val colors = remember(color, dark) { minimalColorScheme(color, dark) }
+    val brush = remember(color) { color.brush() }
+    val readableBrush = remember(color, dark) { color.readable(dark).brush() }
     val extras = ThemeExtras(
         dark = dark,
-        preset = preset,
-        titleBrush = if (preset == ThemePreset.STARRY) starryGradient(dark) else null,
-        stars = preset == ThemePreset.STARRY && dark,
-        cardBorder = if (preset == ThemePreset.PAPER) BorderStroke(1.dp, colors.outlineVariant) else null,
+        accent = accent,
+        accentBrush = brush,
+        onAccent = contentOnAccent(color),
+        barBrush = readableBrush,
+        titleBrush = readableBrush.takeIf { color.isGradient },
     )
-    val cardRadius = LocalAppearance.current.cardRadiusDp?.dp ?: preset.cardRadius
+    val cardRadius = (LocalAppearance.current.cardRadiusDp ?: DEFAULT_CARD_RADIUS_DP).dp
     MaterialTheme(colorScheme = colors, shapes = Shapes(medium = RoundedCornerShape(cardRadius))) {
         CompositionLocalProvider(LocalThemeExtras provides extras, content = content)
     }
 }
 
 /**
- * A page's own look over [base], the look chosen in the settings. Text and icons outside a card take the page's
- * text color, since the page may be dark while the settings are light or the other way round, or one that reads on
- * the background color set in the settings.
+ * A page's own look over [base], the look chosen in the settings. A page with a background picture and no light or
+ * dark of its own takes whichever reads on the picture, and with [Appearance.accentFromPicture] the picture's color.
+ * Text and icons outside a card take the page's text color, since the page may be dark while the settings are light
+ * or the other way round, or one that reads on the background color set in the settings.
  */
 @Composable
 fun PageTheme(style: PageStyle, base: ThemeExtras, content: @Composable () -> Unit) {
-    val background = LocalAppearance.current.backgroundColor?.takeIf { style.background == null }
-    PresetTheme(style.preset ?: base.preset, style.darkMode?.isDark() ?: base.dark) {
+    val appearance = LocalAppearance.current
+    val background = appearance.backgroundColor?.takeIf { style.background == null }
+    val picture = style.background?.let { rememberPictureLook(it) }
+    val dark = style.darkMode?.isDark() ?: picture?.isDark ?: base.dark
+    val pictureAccent = picture?.accent?.takeIf { appearance.accentFromPicture }?.let { Accent.hex(it) }
+    AccentTheme(style.ownAccent ?: pictureAccent ?: base.accent, dark) {
         val text = background?.let { contentColorOn(appearanceColor(it)) } ?: MaterialTheme.colorScheme.onSurface
         CompositionLocalProvider(LocalContentColor provides text, content = content)
     }
@@ -202,151 +221,114 @@ private fun DarkMode.isDark(): Boolean = when (this) {
     DarkMode.DARK -> true
 }
 
-/** A small sample of the preset's accent, for the theme picker. */
+/** Whether the panel is dark now, for what is drawn outside Compose: the edge strip and the floating icon. */
+fun Prefs.isDark(context: Context): Boolean = when (darkMode) {
+    DarkMode.SYSTEM ->
+        (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    DarkMode.LIGHT -> false
+    DarkMode.DARK -> true
+}
+
+/** The colors of [value], a color of the color library; [ColorLibrary.WALLPAPER] is the wallpaper's (Android 12+). */
+fun resolveAccent(context: Context, value: String, dark: Boolean): Accent {
+    if (value == ColorLibrary.WALLPAPER) {
+        val color = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            (if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)).primary.toArgb()
+        } else if (dark) {
+            WALLPAPER_FALLBACK_DARK
+        } else {
+            WALLPAPER_FALLBACK_LIGHT
+        }
+        return Accent(listOf(color and 0xFFFFFF))
+    }
+    return Accent.parse(value) ?: Accent.parse(ColorLibrary.DEFAULT)!!
+}
+
+// Minipad Next's Material purple, for phones without wallpaper colors.
+private const val WALLPAPER_FALLBACK_LIGHT = 0x5452C2
+private const val WALLPAPER_FALLBACK_DARK = 0xC3C0FF
+
+/** A 0xRRGGBB color, fully opaque. */
+fun opaque(rgb: Int): Color = Color(rgb or OPAQUE)
+
+private const val OPAQUE = -0x1000000
+
+/** Paints this color, or its gradient at its angle across whatever it fills. */
+fun Accent.brush(): Brush {
+    val paint = colors.map(::opaque)
+    if (paint.size == 1) return SolidColor(paint[0])
+    val stops = stops()
+    return object : ShaderBrush() {
+        override fun createShader(size: Size): Shader {
+            val line = gradientLine(angle, size.width, size.height)
+            return LinearGradientShader(Offset(line[0], line[1]), Offset(line[2], line[3]), paint, stops)
+        }
+    }
+}
+
+/** A thin progress bar in the page's color, or in [color], such as the error color for a low battery. */
 @Composable
-fun presetSwatch(preset: ThemePreset): Brush {
-    val context = LocalContext.current
-    return when (preset) {
-        ThemePreset.STARRY -> starryGradient(dark = false)
-        else -> SolidColor(colorScheme(context, preset, dark = false).primary)
+fun AccentBar(progress: Float, modifier: Modifier = Modifier, color: Color? = null) {
+    val track = MaterialTheme.colorScheme.surfaceVariant
+    val brush = color?.let { SolidColor(it) } ?: LocalThemeExtras.current.barBrush
+    Canvas(modifier.fillMaxWidth().height(4.dp)) {
+        val radius = CornerRadius(size.height / 2)
+        drawRoundRect(track, cornerRadius = radius)
+        val filled = size.width * progress.coerceIn(0f, 1f)
+        if (filled > 0f) drawRoundRect(brush, size = Size(filled, size.height), cornerRadius = radius)
     }
 }
 
-private fun starryGradient(dark: Boolean): Brush = Brush.linearGradient(
-    if (dark) {
-        listOf(Color(0xFF8FA2FF), Color(0xFFB3A6FF), Color(0xFFE29BF2))
-    } else {
-        listOf(Color(0xFF4F6BEF), Color(0xFF7B4FE0), Color(0xFFB34FD8))
-    },
-)
+private const val INK = 0x1C1C1F
 
-private fun colorScheme(context: Context, preset: ThemePreset, dark: Boolean): ColorScheme = when (preset) {
-    ThemePreset.MATERIAL -> when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        dark -> darkColorScheme()
-        else -> lightColorScheme()
-    }
-    ThemePreset.STARRY -> if (dark) {
+/** Icons and text on [accent]: dark on a pale color, white otherwise. */
+fun contentOnAccent(accent: Accent): Color = if (accent.prefersDarkContent) opaque(INK) else Color.White
+
+/**
+ * Light or dark greys, with the accent for what Material colors as primary. A pale or dark accent is made readable
+ * there by [textColor]; the gradient itself is painted from [Accent.brush].
+ */
+private fun minimalColorScheme(accent: Accent, dark: Boolean): ColorScheme {
+    val greys = if (dark) DARK_GREYS else LIGHT_GREYS
+    val page = greys.page
+    val card = greys.card
+    val text = if (dark) 0xF2F2F4 else INK
+    val primary = accent.textColor(dark)
+    val onPrimary = if (contrast(primary, 0xFFFFFF) >= contrast(primary, INK)) 0xFFFFFF else INK
+    val container = mix(card, primary, 0.18f)
+    return if (dark) {
         darkColorScheme(
-            primary = Color(0xFFB3A6FF), onPrimary = Color(0xFF24166E),
-            primaryContainer = Color(0xFF2E2A6C), onPrimaryContainer = Color(0xFFE6E1FF),
-            secondary = Color(0xFFB3A6FF), onSecondary = Color(0xFF24166E),
-            secondaryContainer = Color(0xFF2E2A6C), onSecondaryContainer = Color(0xFFE6E1FF),
-            tertiary = Color(0xFFE29BF2),
-            background = Color(0xFF0E1024), onBackground = Color(0xFFE8E7F8),
-            surface = Color(0xFF0E1024), onSurface = Color(0xFFE8E7F8),
-            surfaceVariant = Color(0xFF272B50), onSurfaceVariant = Color(0xFFB4B2D4),
-            surfaceTint = Color(0xFFB3A6FF),
-            outline = Color(0xFF8F8CB4), outlineVariant = Color(0xFF272B50),
-            error = Color(0xFFFF8FA6), onError = Color(0xFF4A0418),
-            surfaceContainerLowest = Color(0xFF0A0C1C), surfaceContainerLow = Color(0xFF13162F),
-            surfaceContainer = Color(0xFF0E1024), surfaceContainerHigh = Color(0xFF1A1E40),
-            surfaceContainerHighest = Color(0xFF20244A),
+            primary = opaque(primary), onPrimary = opaque(onPrimary),
+            primaryContainer = opaque(container), onPrimaryContainer = opaque(text),
+            secondary = opaque(primary), onSecondary = opaque(onPrimary),
+            secondaryContainer = opaque(container), onSecondaryContainer = opaque(text),
+            tertiary = opaque(primary), onTertiary = opaque(onPrimary),
+            background = opaque(page), onBackground = opaque(text),
+            surface = opaque(page), onSurface = opaque(text),
+            surfaceVariant = opaque(greys.track), onSurfaceVariant = opaque(0xA3A3AB),
+            surfaceTint = opaque(primary),
+            outline = opaque(0x85858D), outlineVariant = opaque(0x303036),
+            error = opaque(0xFF8A80), onError = opaque(0x5C0A05),
+            surfaceContainerLowest = opaque(0x0A0A0B), surfaceContainerLow = opaque(0x141416),
+            surfaceContainer = opaque(page), surfaceContainerHigh = opaque(0x18181B),
+            surfaceContainerHighest = opaque(card),
         )
     } else {
         lightColorScheme(
-            primary = Color(0xFF5B47D6), onPrimary = Color.White,
-            primaryContainer = Color(0xFFE9E4FF), onPrimaryContainer = Color(0xFF2A1B86),
-            secondary = Color(0xFF5B47D6), onSecondary = Color.White,
-            secondaryContainer = Color(0xFFE9E4FF), onSecondaryContainer = Color(0xFF2A1B86),
-            tertiary = Color(0xFFB34FD8),
-            background = Color(0xFFFAF9FF), onBackground = Color(0xFF1D1B2E),
-            surface = Color(0xFFFAF9FF), onSurface = Color(0xFF1D1B2E),
-            surfaceVariant = Color(0xFFE9E6F7), onSurfaceVariant = Color(0xFF514D6C),
-            surfaceTint = Color(0xFF5B47D6),
-            outline = Color(0xFF716D8E), outlineVariant = Color(0xFFE2DEF3),
-            error = Color(0xFFC62A4B),
-            surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF6F4FE),
-            surfaceContainer = Color(0xFFF1EFFC), surfaceContainerHigh = Color(0xFFF7F5FF),
-            surfaceContainerHighest = Color.White,
-        )
-    }
-    ThemePreset.PAPER -> if (dark) {
-        darkColorScheme(
-            primary = Color(0xFF8DA4FF), onPrimary = Color(0xFF0F1D57),
-            primaryContainer = Color(0xFF232E58), onPrimaryContainer = Color(0xFFDCE3FF),
-            secondary = Color(0xFF8DA4FF), onSecondary = Color(0xFF0F1D57),
-            secondaryContainer = Color(0xFF232E58), onSecondaryContainer = Color(0xFFDCE3FF),
-            background = Color(0xFF1E1E20), onBackground = Color(0xFFECECEC),
-            surface = Color(0xFF1E1E20), onSurface = Color(0xFFECECEC),
-            surfaceVariant = Color(0xFF28282B), onSurfaceVariant = Color(0xFFB4B5B9),
-            surfaceTint = Color(0xFF8DA4FF),
-            outline = Color(0xFF8C8D92), outlineVariant = Color(0xFF303033),
-            error = Color(0xFFFF8A80), onError = Color(0xFF5C0A05),
-            surfaceContainerLowest = Color(0xFF141415), surfaceContainerLow = Color(0xFF19191A),
-            surfaceContainer = Color(0xFF19191A), surfaceContainerHigh = Color(0xFF222224),
-            surfaceContainerHighest = Color(0xFF252527),
-        )
-    } else {
-        lightColorScheme(
-            primary = Color(0xFF3E63DD), onPrimary = Color.White,
-            primaryContainer = Color(0xFFEBF0FF), onPrimaryContainer = Color(0xFF1E3A9E),
-            secondary = Color(0xFF3E63DD), onSecondary = Color.White,
-            secondaryContainer = Color(0xFFEBF0FF), onSecondaryContainer = Color(0xFF1E3A9E),
-            background = Color.White, onBackground = Color(0xFF1F2023),
-            surface = Color.White, onSurface = Color(0xFF1F2023),
-            surfaceVariant = Color(0xFFF0F0ED), onSurfaceVariant = Color(0xFF55575D),
-            surfaceTint = Color(0xFF3E63DD),
-            outline = Color(0xFF76787E), outlineVariant = Color(0xFFE8E8E4),
-            error = Color(0xFFD93036),
-            surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFAFAF8),
-            surfaceContainer = Color(0xFFF7F7F5), surfaceContainerHigh = Color.White,
-            surfaceContainerHighest = Color.White,
-        )
-    }
-    ThemePreset.CLASSIC -> if (dark) {
-        darkColorScheme(
-            primary = Color(0xFFF0A04B), onPrimary = Color(0xFF3A2000),
-            primaryContainer = Color(0xFF4A3317), onPrimaryContainer = Color(0xFFFFDCB8),
-            secondary = Color(0xFFF0A04B), onSecondary = Color(0xFF3A2000),
-            secondaryContainer = Color(0xFF3E3020), onSecondaryContainer = Color(0xFFFFDCB8),
-            background = Color(0xFF1F2023), onBackground = Color(0xFFE3E1DB),
-            surface = Color(0xFF1F2023), onSurface = Color(0xFFE3E1DB),
-            surfaceVariant = Color(0xFF2C2D31), onSurfaceVariant = Color(0xFFA19E96),
-            surfaceTint = Color(0xFFF0A04B),
-            outline = Color(0xFF8D8A83), outlineVariant = Color(0xFF303236),
-            error = Color(0xFFFF8A80), onError = Color(0xFF5C0A05),
-            surfaceContainerLowest = Color(0xFF141517), surfaceContainerLow = Color(0xFF1B1C1E),
-            surfaceContainer = Color(0xFF18191B), surfaceContainerHigh = Color(0xFF26272B),
-            surfaceContainerHighest = Color(0xFF2A2B2F),
-        )
-    } else {
-        lightColorScheme(
-            primary = Color(0xFFD9822B), onPrimary = Color.White,
-            primaryContainer = Color(0xFFFBE6CF), onPrimaryContainer = Color(0xFF5A3108),
-            secondary = Color(0xFFB0712E), onSecondary = Color.White,
-            secondaryContainer = Color(0xFFF6E4CC), onSecondaryContainer = Color(0xFF4A2A06),
-            background = Color(0xFFFFFDF6), onBackground = Color(0xFF2B2A26),
-            surface = Color(0xFFFFFDF6), onSurface = Color(0xFF2B2A26),
-            surfaceVariant = Color(0xFFEFE9D8), onSurfaceVariant = Color(0xFF6B6759),
-            surfaceTint = Color(0xFFD9822B),
-            outline = Color(0xFF8A8577), outlineVariant = Color(0xFFE2DAC4),
-            error = Color(0xFFC0392B),
-            surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFBF8EE),
-            surfaceContainer = Color(0xFFF3EEDF), surfaceContainerHigh = Color(0xFFFAF6EA),
-            surfaceContainerHighest = Color(0xFFFFFDF6),
-        )
-    }
-}
-
-/** A few faint stars, as in Minipad Next's starry header: x, y (fractions of the area), radius in dp, alpha. */
-private val STARS = listOf(
-    floatArrayOf(0.08f, 0.30f, 1.4f, 0.7f),
-    floatArrayOf(0.22f, 0.72f, 1.0f, 0.45f),
-    floatArrayOf(0.37f, 0.25f, 1.2f, 0.6f),
-    floatArrayOf(0.51f, 0.60f, 1.0f, 0.5f),
-    floatArrayOf(0.66f, 0.20f, 1.5f, 0.8f),
-    floatArrayOf(0.79f, 0.66f, 1.0f, 0.4f),
-    floatArrayOf(0.91f, 0.35f, 1.2f, 0.6f),
-)
-
-fun DrawScope.drawStars() {
-    for ((x, y, radius, alpha) in STARS) {
-        drawCircle(
-            color = Color.White.copy(alpha = alpha),
-            radius = radius.dp.toPx(),
-            center = Offset(size.width * x, size.height * y),
+            primary = opaque(primary), onPrimary = opaque(onPrimary),
+            primaryContainer = opaque(container), onPrimaryContainer = opaque(text),
+            secondary = opaque(primary), onSecondary = opaque(onPrimary),
+            secondaryContainer = opaque(container), onSecondaryContainer = opaque(text),
+            tertiary = opaque(primary), onTertiary = opaque(onPrimary),
+            background = opaque(page), onBackground = opaque(text),
+            surface = opaque(page), onSurface = opaque(text),
+            surfaceVariant = opaque(greys.track), onSurfaceVariant = opaque(0x62626A),
+            surfaceTint = opaque(primary),
+            outline = opaque(0x76767E), outlineVariant = opaque(0xE1E1E6),
+            error = opaque(0xD93036), onError = opaque(0xFFFFFF),
+            surfaceContainerLowest = opaque(0xFFFFFF), surfaceContainerLow = opaque(0xF9F9FA),
+            surfaceContainer = opaque(page), surfaceContainerHigh = opaque(0xFFFFFF),
+            surfaceContainerHighest = opaque(card),
         )
     }
 }
