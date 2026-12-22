@@ -1300,6 +1300,8 @@ private fun ButtonRow(vararg buttons: Pair<Int, (() -> Unit)?>) {
                 enabled = action != null,
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 8.dp),
+                colors = outlinedButtonColors(),
+                border = outlinedButtonBorder(action != null),
             ) {
                 Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
