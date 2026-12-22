@@ -80,23 +80,47 @@ class ColorLibraryTest {
         fun darkIcons(name: String) =
             Accent.parse(allBuiltIn.first { it.name == name }.value)!!.prefersDarkContent
         assertFalse(darkIcons("星空"))
-        assertFalse(darkIcons("紫金"))
-        assertFalse(darkIcons("翡翠"))
+        assertFalse(darkIcons("紫水晶"))
+        assertTrue(darkIcons("蓝紫"))
+        assertTrue(darkIcons("极光"))
         assertTrue(darkIcons("樱花"))
         assertTrue(darkIcons("镭射"))
         assertTrue(darkIcons("柔光彩虹"))
     }
 
     @Test
-    fun readableColorStandsOutOnItsBackground() {
-        for (color in allBuiltIn) {
+    fun textColorReadsOnPageAndCard() {
+        val presets = ThemePreset.entries.map { LibraryColor(it.name, ColorLibrary.legacy(it)) }
+        for (color in allBuiltIn + presets.filter { it.value != ColorLibrary.WALLPAPER }) {
             val accent = Accent.parse(color.value)!!
-            for (background in listOf(0xFFFFFF, 0x1D1D20)) {
-                assertTrue(color.name, contrast(readableColor(accent, background), background) >= 3.0)
+            for (dark in listOf(false, true)) {
+                val greys = if (dark) DARK_GREYS else LIGHT_GREYS
+                val text = accent.textColor(dark)
+                assertTrue("${color.name} on page, dark: $dark", contrast(text, greys.page) >= 4.5)
+                assertTrue("${color.name} on card, dark: $dark", contrast(text, greys.card) >= 4.5)
             }
         }
         // A strong color stays as it is.
-        assertEquals(0x1A73E8, readableColor(Accent(listOf(0x1A73E8)), 0xFFFFFF))
+        assertEquals(0x3E63DD, Accent(listOf(0x3E63DD)).textColor(dark = false))
+    }
+
+    @Test
+    fun titleAndBarsStandOutInEveryColor() {
+        for (color in allBuiltIn) {
+            val accent = Accent.parse(color.value)!!
+            for (dark in listOf(false, true)) {
+                val greys = if (dark) DARK_GREYS else LIGHT_GREYS
+                val shown = accent.readable(dark)
+                assertEquals(accent.positions to accent.angle, shown.positions to shown.angle)
+                for (part in shown.colors) {
+                    for (background in listOf(greys.page, greys.card, greys.track)) {
+                        assertTrue("${color.name}, dark: $dark", contrast(part, background) >= 3.0)
+                    }
+                }
+            }
+        }
+        // 星空 is strong enough on light as it is.
+        assertEquals(ColorLibrary.DEFAULT, Accent.parse(ColorLibrary.DEFAULT)!!.readable(dark = false).format())
     }
 
     @Test
@@ -146,7 +170,20 @@ class ColorLibraryTest {
     }
 
     @Test
-    fun lightPictureIsLight() {
-        assertTrue(pictureLook(IntArray(16) { 0xFFF0F0F0.toInt() }).luminance > 0.5)
+    fun pictureIsDarkWhenWhiteTextReadsBetter() {
+        fun isDark(rgb: Int) = pictureLook(IntArray(16) { rgb or 0xFF000000.toInt() }).isDark
+        assertTrue(isDark(0x202020))
+        assertTrue(isDark(0x606060))
+        // A daylight sky and sand are light, although less than half as bright as white.
+        assertFalse(isDark(0x7FB2E5))
+        assertFalse(isDark(0xB4A98C))
+        assertFalse(isDark(0xF0F0F0))
+        for (grey in 0..255) {
+            val color = grey shl 16 or (grey shl 8) or grey
+            val white = contrast(color, 0xFFFFFF)
+            val ink = contrast(color, 0x1C1C1F)
+            // Close to the turning point either reads as well.
+            if (maxOf(white, ink) / minOf(white, ink) > 1.1) assertEquals("grey $grey", white > ink, isDark(color))
+        }
     }
 }

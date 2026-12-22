@@ -59,6 +59,8 @@ data class ThemeExtras(
     val accentBrush: Brush,
     /** Icons and text on [accentBrush]: dark on a pale color, white otherwise. */
     val onAccent: Color,
+    /** [accentBrush] for bars, with pale or dark colors made to stand out from the track. */
+    val barBrush: Brush,
     /** Gradient for the app title, or null for the plain text color. */
     val titleBrush: Brush?,
 )
@@ -69,6 +71,7 @@ val LocalThemeExtras = staticCompositionLocalOf {
         accent = ColorLibrary.DEFAULT,
         accentBrush = SolidColor(Color(0xFF4F6BEF)),
         onAccent = Color.White,
+        barBrush = SolidColor(Color(0xFF4F6BEF)),
         titleBrush = null,
     )
 }
@@ -177,12 +180,14 @@ fun AccentTheme(accent: String, dark: Boolean, content: @Composable () -> Unit) 
     val color = remember(accent, dark) { resolveAccent(context, accent, dark) }
     val colors = remember(color, dark) { minimalColorScheme(color, dark) }
     val brush = remember(color) { color.brush() }
+    val readableBrush = remember(color, dark) { color.readable(dark).brush() }
     val extras = ThemeExtras(
         dark = dark,
         accent = accent,
         accentBrush = brush,
         onAccent = contentOnAccent(color),
-        titleBrush = brush.takeIf { color.isGradient },
+        barBrush = readableBrush,
+        titleBrush = readableBrush.takeIf { color.isGradient },
     )
     val cardRadius = (LocalAppearance.current.cardRadiusDp ?: DEFAULT_CARD_RADIUS_DP).dp
     MaterialTheme(colorScheme = colors, shapes = Shapes(medium = RoundedCornerShape(cardRadius))) {
@@ -201,7 +206,7 @@ fun PageTheme(style: PageStyle, base: ThemeExtras, content: @Composable () -> Un
     val appearance = LocalAppearance.current
     val background = appearance.backgroundColor?.takeIf { style.background == null }
     val picture = style.background?.let { rememberPictureLook(it) }
-    val dark = style.darkMode?.isDark() ?: picture?.let { it.luminance < 0.5 } ?: base.dark
+    val dark = style.darkMode?.isDark() ?: picture?.isDark ?: base.dark
     val pictureAccent = picture?.accent?.takeIf { appearance.accentFromPicture }?.let { Accent.hex(it) }
     AccentTheme(style.ownAccent ?: pictureAccent ?: base.accent, dark) {
         val text = background?.let { contentColorOn(appearanceColor(it)) } ?: MaterialTheme.colorScheme.onSurface
@@ -265,7 +270,7 @@ fun Accent.brush(): Brush {
 @Composable
 fun AccentBar(progress: Float, modifier: Modifier = Modifier, color: Color? = null) {
     val track = MaterialTheme.colorScheme.surfaceVariant
-    val brush = color?.let { SolidColor(it) } ?: LocalThemeExtras.current.accentBrush
+    val brush = color?.let { SolidColor(it) } ?: LocalThemeExtras.current.barBrush
     Canvas(modifier.fillMaxWidth().height(4.dp)) {
         val radius = CornerRadius(size.height / 2)
         drawRoundRect(track, cornerRadius = radius)
@@ -281,13 +286,14 @@ fun contentOnAccent(accent: Accent): Color = if (accent.prefersDarkContent) opaq
 
 /**
  * Light or dark greys, with the accent for what Material colors as primary. A pale or dark accent is made readable
- * there; the gradient itself is painted from [Accent.brush].
+ * there by [textColor]; the gradient itself is painted from [Accent.brush].
  */
 private fun minimalColorScheme(accent: Accent, dark: Boolean): ColorScheme {
-    val page = if (dark) 0x0F0F11 else 0xF4F4F6
-    val card = if (dark) 0x1D1D20 else 0xFFFFFF
+    val greys = if (dark) DARK_GREYS else LIGHT_GREYS
+    val page = greys.page
+    val card = greys.card
     val text = if (dark) 0xF2F2F4 else INK
-    val primary = readableColor(accent, card)
+    val primary = accent.textColor(dark)
     val onPrimary = if (contrast(primary, 0xFFFFFF) >= contrast(primary, INK)) 0xFFFFFF else INK
     val container = mix(card, primary, 0.18f)
     return if (dark) {
@@ -299,7 +305,7 @@ private fun minimalColorScheme(accent: Accent, dark: Boolean): ColorScheme {
             tertiary = opaque(primary), onTertiary = opaque(onPrimary),
             background = opaque(page), onBackground = opaque(text),
             surface = opaque(page), onSurface = opaque(text),
-            surfaceVariant = opaque(0x2B2B30), onSurfaceVariant = opaque(0xA3A3AB),
+            surfaceVariant = opaque(greys.track), onSurfaceVariant = opaque(0xA3A3AB),
             surfaceTint = opaque(primary),
             outline = opaque(0x85858D), outlineVariant = opaque(0x303036),
             error = opaque(0xFF8A80), onError = opaque(0x5C0A05),
@@ -316,7 +322,7 @@ private fun minimalColorScheme(accent: Accent, dark: Boolean): ColorScheme {
             tertiary = opaque(primary), onTertiary = opaque(onPrimary),
             background = opaque(page), onBackground = opaque(text),
             surface = opaque(page), onSurface = opaque(text),
-            surfaceVariant = opaque(0xE9E9ED), onSurfaceVariant = opaque(0x62626A),
+            surfaceVariant = opaque(greys.track), onSurfaceVariant = opaque(0x62626A),
             surfaceTint = opaque(primary),
             outline = opaque(0x76767E), outlineVariant = opaque(0xE1E1E6),
             error = opaque(0xD93036), onError = opaque(0xFFFFFF),

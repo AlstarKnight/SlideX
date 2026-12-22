@@ -247,8 +247,9 @@ private val TEXT_COLORS = listOf(
 /**
  * The look of the panel page at [pageIndex], edited on the page itself, after the original app's page settings: its
  * own color and light or dark, a background picture, and how see-through the page and its cards are; below that, the
- * picture of every page without one of its own ([panelStyle]). [onPickBackground] leaves the panel for the system
- * photo picker, which cannot show above it, for this page's picture or, with true, the whole panel's.
+ * picture of every page without one of its own ([panelStyle]). [onEditAccent] opens the editor for a color of the
+ * user's over the panel. [onPickBackground] leaves the panel for the system photo picker, which cannot show above it,
+ * for this page's picture or, with true, the whole panel's.
  */
 @Composable
 fun PageStyleEditor(
@@ -256,6 +257,7 @@ fun PageStyleEditor(
     style: PageStyle,
     panelStyle: PageStyle,
     store: ConfigStore,
+    onEditAccent: (AccentEdit) -> Unit,
     onPickBackground: (panelWide: Boolean) -> Unit,
 ) {
     val context = LocalContext.current
@@ -275,7 +277,7 @@ fun PageStyleEditor(
                 update { it.copy(accent = if (on) prefs.accent else null, preset = null, darkMode = null) }
             }
             if (ownTheme) {
-                AccentPicker(style.ownAccent ?: prefs.accent) { accent ->
+                AccentPicker(style.ownAccent ?: prefs.accent, onEditAccent) { accent ->
                     update { it.copy(accent = accent, preset = null) }
                 }
                 ChoiceRow(
@@ -326,19 +328,22 @@ fun PageStyleEditor(
                 ) { fit -> update { it.copy(backgroundFit = fit) } }
                 Hint(stringResource(R.string.background_fit_hint))
             }
-            SliderRow(
-                stringResource(R.string.background_transparency),
-                "%",
-                style.backgroundTransparency,
-                TRANSPARENCY_RANGE,
-            ) { value -> update { it.copy(backgroundTransparency = value) } }
-            SliderRow(
-                stringResource(R.string.card_transparency),
-                "%",
-                style.cardTransparency,
-                TRANSPARENCY_RANGE,
-            ) { value -> update { it.copy(cardTransparency = value) } }
-            Hint(stringResource(R.string.transparency_hint))
+            // A page that shows the whole panel's picture is as see-through as set for that one, below.
+            if (style.background != null || panelStyle.background == null) {
+                SliderRow(
+                    stringResource(R.string.background_transparency),
+                    "%",
+                    style.backgroundTransparency,
+                    TRANSPARENCY_RANGE,
+                ) { value -> update { it.copy(backgroundTransparency = value) } }
+                SliderRow(
+                    stringResource(R.string.card_transparency),
+                    "%",
+                    style.cardTransparency,
+                    TRANSPARENCY_RANGE,
+                ) { value -> update { it.copy(cardTransparency = value) } }
+                Hint(stringResource(R.string.transparency_hint))
+            }
             HorizontalDivider()
             PanelBackgroundEditor(panelStyle, store) { onPickBackground(true) }
         }
@@ -347,7 +352,7 @@ fun PageStyleEditor(
 
 /**
  * The picture behind every page that has none of its own: pick, change or remove it, how it fills a page, and how
- * see-through the cards over it are.
+ * see-through it and the cards over it are.
  */
 @Composable
 private fun PanelBackgroundEditor(style: PageStyle, store: ConfigStore, onPick: () -> Unit) {
@@ -387,6 +392,12 @@ private fun PanelBackgroundEditor(style: PageStyle, store: ConfigStore, onPick: 
             ),
             style.backgroundFit,
         ) { fit -> update { it.copy(backgroundFit = fit) } }
+        SliderRow(
+            stringResource(R.string.background_transparency),
+            "%",
+            style.backgroundTransparency,
+            TRANSPARENCY_RANGE,
+        ) { value -> update { it.copy(backgroundTransparency = value) } }
         SliderRow(
             stringResource(R.string.card_transparency),
             "%",

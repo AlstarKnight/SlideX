@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -133,6 +134,7 @@ fun PanelContent(
     var addingToCard by remember { mutableStateOf<String?>(null) }
     // The icon being renamed: its card's id and its index in the card.
     var renamingItem by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    var editingAccent by remember { mutableStateOf<AccentEdit?>(null) }
     var showingDrawer by remember { mutableStateOf(false) }
     // The page whose scene apps are being picked.
     var pickingSceneApps by remember { mutableStateOf<Int?>(null) }
@@ -286,7 +288,13 @@ fun PanelContent(
                                     )
                                 }
                                 item {
-                                    PageStyleEditor(pageIndex, page.style, config.panelStyle, store) { panelWide ->
+                                    PageStyleEditor(
+                                        pageIndex,
+                                        page.style,
+                                        config.panelStyle,
+                                        store,
+                                        onEditAccent = { editingAccent = it },
+                                    ) { panelWide ->
                                         val intent = BackgroundPickerActivity.intent(context, pageIndex, panelWide)
                                         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                                         onClose()
@@ -363,13 +371,37 @@ fun PanelContent(
                 )
             }
         }
+        editingAccent?.let { edit -> AccentEditor(edit, inPanel = true) { editingAccent = null } }
     }
 }
 
-/** Asks for an icon's new name over the panel; the panel is a window of its own, so this is not a dialog window. */
+/** Asks for an icon's new name over the panel. */
 @Composable
 private fun RenameItemDialog(label: String, onRename: (String) -> Unit, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf(label) }
+    PanelDialog(onDismiss) {
+        Text(stringResource(R.string.item_rename), style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { onRename(text.trim()) }),
+        )
+        Row(Modifier.align(Alignment.End)) {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            TextButton(onClick = { onRename(text.trim()) }) { Text(stringResource(R.string.done)) }
+        }
+    }
+}
+
+/**
+ * A dialog drawn over the panel. The panel is a window of the service's, which has no activity to open a dialog window
+ * from: an AlertDialog or Dialog in the panel crashes the app.
+ */
+@Composable
+fun PanelDialog(onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     BackHandler(onBack = onDismiss)
     Box(
         Modifier
@@ -379,27 +411,13 @@ private fun RenameItemDialog(label: String, onRename: (String) -> Unit, onDismis
         contentAlignment = Alignment.Center,
     ) {
         Card(
-            Modifier
+            modifier
                 .fillMaxWidth()
                 .padding(24.dp)
                 // Taps on the card stay on it instead of closing it.
                 .pointerInput(Unit) { detectTapGestures() },
         ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.item_rename), style = MaterialTheme.typography.titleMedium)
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { onRename(text.trim()) }),
-                )
-                Row(Modifier.align(Alignment.End)) {
-                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
-                    TextButton(onClick = { onRename(text.trim()) }) { Text(stringResource(R.string.done)) }
-                }
-            }
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
         }
     }
 }

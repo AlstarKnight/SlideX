@@ -299,7 +299,12 @@ class ConfigTest {
     fun panelPictureShowsOnPagesWithoutTheirOwn() {
         val withPictures = config
             .setPanelStyle {
-                it.copy(background = "panel.jpg", backgroundFit = BackgroundFit.STRETCH, cardTransparency = 35)
+                it.copy(
+                    background = "panel.jpg",
+                    backgroundFit = BackgroundFit.STRETCH,
+                    backgroundTransparency = 20,
+                    cardTransparency = 35,
+                )
             }
             .setPageStyle(1) { it.copy(background = "own.png") }
         assertEquals(withPictures, parseConfig(withPictures.toJson()))
@@ -307,6 +312,7 @@ class ConfigTest {
         val first = withPictures.lookOf(withPictures.pages[0])
         assertEquals("panel.jpg", first.background)
         assertEquals(BackgroundFit.STRETCH, first.backgroundFit)
+        assertEquals(20, first.backgroundTransparency)
         assertEquals(35, first.cardTransparency)
         assertEquals(withPictures.pages[1].style, withPictures.lookOf(withPictures.pages[1]))
         assertEquals(config.pages[0].style, config.lookOf(config.pages[0]))

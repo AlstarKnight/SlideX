@@ -50,23 +50,34 @@ object BackgroundImages {
     fun cachedLook(name: String): PictureLook? = looks.get(name)
 
     /**
-     * How light the saved picture called [name] is and its most colorful color, from a 32 by 32 copy; worked out once
-     * and kept while the app runs. Null when the picture is missing.
+     * How light the saved picture called [name] is and its most colorful color; worked out once and kept while the app
+     * runs. Null when the picture is missing.
      */
     fun look(context: Context, name: String): PictureLook? {
         looks.get(name)?.let { return it }
-        val picture = load(context, name)?.asAndroidBitmap() ?: return null
+        val picture = load(context, name) ?: return null
+        // Known by now when it was just loaded, but not for a picture that was just imported.
+        return looks.get(name) ?: lookOf(picture.asAndroidBitmap()).also { looks.put(name, it) }
+    }
+
+    /** The look of [picture], from a 32 by 32 copy. */
+    private fun lookOf(picture: Bitmap): PictureLook {
         val small = Bitmap.createScaledBitmap(picture, LOOK_SIZE, LOOK_SIZE, true)
         val pixels = IntArray(LOOK_SIZE * LOOK_SIZE)
         small.getPixels(pixels, 0, LOOK_SIZE, 0, 0, LOOK_SIZE, LOOK_SIZE)
         if (small !== picture) small.recycle()
-        return pictureLook(pixels).also { looks.put(name, it) }
+        return pictureLook(pixels)
     }
 
-    /** The saved picture called [name], or null when it is missing or cannot be read. */
+    /**
+     * The saved picture called [name], or null when it is missing or cannot be read. A page's theme and its background
+     * ask for it at the same time: one waits for the other, so it is decoded once and both have what they need together.
+     */
+    @Synchronized
     fun load(context: Context, name: String): ImageBitmap? {
         cache.get(name)?.let { return it }
         val bitmap = BitmapFactory.decodeFile(file(context, name).path) ?: return null
+        looks.put(name, lookOf(bitmap))
         return bitmap.asImageBitmap().also { cache.put(name, it) }
     }
 

@@ -498,11 +498,13 @@ private fun ThemeSettings(prefs: Prefs) {
     SectionTitle(stringResource(R.string.section_theme))
     Section {
         var accent by remember { mutableStateOf(prefs.accent) }
+        var editingAccent by remember { mutableStateOf<AccentEdit?>(null) }
         Text(stringResource(R.string.setting_accent))
-        AccentPicker(accent) {
+        AccentPicker(accent, onEdit = { editingAccent = it }) {
             accent = it
             prefs.accent = it
         }
+        editingAccent?.let { edit -> AccentEditor(edit, inPanel = false) { editingAccent = null } }
         Hint(stringResource(R.string.accent_hint))
         var fromPicture by remember { mutableStateOf(prefs.appearance.accentFromPicture) }
         SwitchRow(stringResource(R.string.setting_accent_from_picture), fromPicture) { on ->
@@ -590,7 +592,8 @@ private fun AppearanceSettings(prefs: Prefs) {
     }
     OutlinedButton(
         onClick = {
-            prefs.appearance = Appearance()
+            // Kept: its switch is above, with the colors.
+            prefs.appearance = Appearance(accentFromPicture = prefs.appearance.accentFromPicture)
             resets++
         },
         modifier = Modifier.fillMaxWidth(),

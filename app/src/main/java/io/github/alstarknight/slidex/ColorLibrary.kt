@@ -27,8 +27,12 @@ data class Accent(
         positions?.map { it / 100f }
             ?: colors.indices.map { if (colors.size > 1) it.toFloat() / colors.lastIndex else 0f }
 
-    /** Whether dark icons read better on it than white ones: the mean luminance of its colors is high. */
+    /** Whether dark icons read better on it than white ones, going by the mean luminance of its colors. */
     val prefersDarkContent: Boolean get() = colors.map(::luminance).average() > DARK_CONTENT_LUMINANCE
+
+    /** Each of its colors changed just enough to stand out on [background] with at least [minContrast]. */
+    fun readableOn(background: Int, minContrast: Double): Accent =
+        copy(colors = colors.map { readableColor(it, background, minContrast) })
 
     fun format(): String {
         if (!isGradient) return hex(colors[0])
@@ -39,7 +43,6 @@ data class Accent(
     companion object {
         const val DEFAULT_ANGLE = 135
         const val MAX_STOPS = 7
-        private const val DARK_CONTENT_LUMINANCE = 0.4
         private val HEX = Regex("^#[0-9a-fA-F]{6}$")
         private val ANGLE = Regex("^(\\d{1,3})deg$")
         private val STOP = Regex("^(#[0-9a-fA-F]{6})(?:\\s+(\\d{1,3})%)?$")
@@ -73,6 +76,9 @@ data class Accent(
     }
 }
 
+/** Above this luminance dark text has more contrast than white text, below it white text has more. */
+const val DARK_CONTENT_LUMINANCE = 0.2
+
 /** Relative luminance of a 0xRRGGBB color, 0 for black to 1 for white. */
 fun luminance(color: Int): Double {
     fun channel(shift: Int): Double {
@@ -100,20 +106,42 @@ fun mix(a: Int, b: Int, fraction: Float): Int {
 }
 
 /**
- * The accent color to use for text, outlines and checked controls on [background]: the color of [accent] that stands
- * out most, darkened (on a light background) or lightened (on a dark one) until it reads, as a pale accent like
- * 樱花 would not on white.
+ * [color] made darker (on a light [background]) or lighter (on a dark one) until its contrast is [minContrast]. Every
+ * channel moves by the same amount, so a pale color stays colorful where mixing it with black would turn it grey.
  */
-fun readableColor(accent: Accent, background: Int, minContrast: Double = 3.0): Int {
-    var color = accent.colors.maxBy { contrast(it, background) }
-    val toward = if (luminance(background) > 0.5) 0x000000 else 0xFFFFFF
-    var step = 0
-    while (contrast(color, background) < minContrast && step < 10) {
-        color = mix(color, toward, 0.15f)
-        step++
+fun readableColor(color: Int, background: Int, minContrast: Double): Int {
+    val change = if (luminance(background) > 0.5) -READABLE_STEP else READABLE_STEP
+    var readable = color
+    // Enough steps to reach black or white.
+    for (step in 0..0xFF / READABLE_STEP) {
+        if (contrast(readable, background) >= minContrast) break
+        fun channel(shift: Int) = ((readable shr shift and 0xFF) + change).coerceIn(0, 0xFF) shl shift
+        readable = channel(16) or channel(8) or channel(0)
     }
-    return color
+    return readable
 }
+
+private const val READABLE_STEP = 8
+
+/** The greys of the light or the dark look that colors have to stand out on, as 0xRRGGBB. */
+class BaseGreys(val page: Int, val card: Int, val track: Int)
+
+val LIGHT_GREYS = BaseGreys(page = 0xF4F4F6, card = 0xFFFFFF, track = 0xE9E9ED)
+val DARK_GREYS = BaseGreys(page = 0x0F0F11, card = 0x1D1D20, track = 0x2B2B30)
+
+/**
+ * The color to use for small text, outlines and checked controls: the color of this accent that stands out most, made
+ * to read on both the page and a card, as a pale accent like 樱花 would not on white.
+ */
+fun Accent.textColor(dark: Boolean): Int {
+    // The one of the two that is closer to the text, so what reads on it reads on the other as well.
+    val background = if (dark) DARK_GREYS.card else LIGHT_GREYS.page
+    return readableColor(colors.maxBy { contrast(it, background) }, background, minContrast = 4.5)
+}
+
+/** This accent as the app title and bars show it: every color of it stands out on the page and on a bar's track. */
+fun Accent.readable(dark: Boolean): Accent =
+    readableOn((if (dark) DARK_GREYS else LIGHT_GREYS).track, minContrast = 3.0)
 
 /**
  * Start and end (x0, y0, x1, y1) of a CSS `linear-gradient` at [angle] degrees over a [width] by [height] box, so a
@@ -191,7 +219,10 @@ object ColorLibrary {
 }
 
 /** What a background picture is like: how light it is, and its most colorful color (0xRRGGBB) if it has one. */
-data class PictureLook(val luminance: Double, val accent: Int?)
+data class PictureLook(val luminance: Double, val accent: Int?) {
+    /** Whether white text reads better on it than dark text. */
+    val isDark: Boolean get() = luminance < DARK_CONTENT_LUMINANCE
+}
 
 /**
  * Looks at a small copy of a picture, as ARGB [pixels]: their mean luminance, and the average of the pixels in the

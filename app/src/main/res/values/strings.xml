@@ -143,6 +143,7 @@
     <string name="accent_kind_solid">纯色</string>
     <string name="accent_kind_gradient">渐变</string>
     <string name="accent_kind_material">材质</string>
+    <string name="accent_same">和「%1$s」一样，改一下颜色才能保存。</string>
     <string name="accent_add_stop">添加颜色</string>
     <string name="accent_angle">角度</string>
     <string name="accent_pick_color">调颜色</string>
@@ -192,7 +193,7 @@
     <string name="page_own_theme">本页单独设置配色</string>
     <string name="page_own_theme_hint">关闭时跟随「主题外观」里的配色和深浅色；深浅色选「默认」时也跟随那里，页面有背景图片时按图片明暗自动选。</string>
     <string name="panel_background">所有页面的背景图片</string>
-    <string name="panel_background_hint">没有单独设背景图片的页面都用这张。卡片默认半透明，文字和图标的深浅按图片明暗自动选。</string>
+    <string name="panel_background_hint">没有单独设背景图片的页面都用这张，透明度也在这里调。卡片默认半透明，文字和图标的深浅按图片明暗自动选。</string>
     <string name="style_default">默认</string>
     <string name="background_pick">选择背景图片</string>
     <string name="background_change">更换图片</string>

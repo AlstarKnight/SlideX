@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -35,6 +36,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -62,18 +64,29 @@ import kotlin.math.roundToInt
 private class AccentGroup(val title: Int, val colors: List<LibraryColor>)
 
 /**
+ * One of the user's colors being made or changed in an [AccentEditor]. The editor is shown apart from the
+ * [AccentPicker] that asks for it, since in the panel it has to cover the whole panel.
+ */
+class AccentEdit(
+    val start: CustomColor,
+    val isNew: Boolean,
+    /** Name of another color with this value, or null; colors are told apart by their value. */
+    val sameAs: (value: String) -> String?,
+    val onSave: (CustomColor) -> Unit,
+    val onDelete: () -> Unit,
+)
+
+/**
  * The color library to pick from, one row of named swatches per group: the wallpaper's color, gradients, rainbows,
  * material colors and the user's own. "＋" makes a new color, starting from the one picked; a color of the user's
- * own can be edited or deleted once it is picked.
+ * own can be edited or deleted once it is picked. [onEdit] is to show an [AccentEditor] for either.
  */
 @Composable
-fun AccentPicker(selected: String?, onSelect: (String) -> Unit) {
+fun AccentPicker(selected: String?, onEdit: (AccentEdit) -> Unit, onSelect: (String) -> Unit) {
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
     val dark = LocalThemeExtras.current.dark
     var custom by remember { mutableStateOf(prefs.customColors) }
-    // The color being made or changed, with the index of the user's color it replaces, or null for a new one.
-    var editing by remember { mutableStateOf<Pair<Int?, CustomColor>?>(null) }
     val groups = listOf(
         AccentGroup(
             R.string.accent_group_system,
@@ -83,11 +96,35 @@ fun AccentPicker(selected: String?, onSelect: (String) -> Unit) {
         AccentGroup(R.string.accent_group_rainbow, ColorLibrary.RAINBOWS),
         AccentGroup(R.string.accent_group_material, ColorLibrary.MATERIALS),
     )
-    val known = groups.flatMap { group -> group.colors.map { it.value } } + custom.map { it.value }
+    val library = groups.flatMap { it.colors }
+    val own = custom.map { LibraryColor(it.name, it.value) }
     // A color in use that is in no group, such as one from an imported config, still shows.
-    val current = selected?.takeIf { it !in known }?.let { LibraryColor(stringResource(R.string.accent_current), it) }
-    val mine = custom.map { LibraryColor(it.name, it.value) } + listOfNotNull(current)
+    val current = selected?.takeIf { value -> (library + own).none { it.value == value } }
+        ?.let { LibraryColor(stringResource(R.string.accent_current), it) }
+    val mine = own + listOfNotNull(current)
     val defaultName = stringResource(R.string.accent_default_name, custom.size + 1)
+
+    // Changes the colors as they are saved now, as the settings and the panel may both have a picker open.
+    fun change(transform: (List<CustomColor>) -> List<CustomColor>) {
+        prefs.customColors = transform(prefs.customColors)
+        custom = prefs.customColors
+    }
+
+    fun edit(start: CustomColor, isNew: Boolean) = onEdit(
+        AccentEdit(
+            start = start,
+            isNew = isNew,
+            sameAs = { value ->
+                val others = if (isNew) own else own.filter { it.value != start.value }
+                (library + others).firstOrNull { it.value == value }?.name
+            },
+            onSave = { color ->
+                change { colors -> if (isNew) colors + color else colors.map { if (it == start) color else it } }
+                onSelect(color.value)
+            },
+            onDelete = { change { it - start } },
+        ),
+    )
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         groups.forEach { group -> AccentRow(stringResource(group.title), group.colors, selected, onSelect) }
@@ -95,35 +132,15 @@ fun AccentPicker(selected: String?, onSelect: (String) -> Unit) {
             if (custom.size < MAX_CUSTOM_COLORS) {
                 AddSwatch {
                     val start = resolveAccent(context, selected ?: ColorLibrary.DEFAULT, dark).format()
-                    editing = null to CustomColor(defaultName, start)
+                    edit(CustomColor(defaultName, start), isNew = true)
                 }
             }
         }
-        val index = custom.indexOfFirst { it.value == selected }
-        if (index >= 0) {
-            TextButton(onClick = { editing = index to custom[index] }) {
-                Text(stringResource(R.string.accent_edit, custom[index].name))
+        custom.firstOrNull { it.value == selected }?.let { color ->
+            TextButton(onClick = { edit(color, isNew = false) }) {
+                Text(stringResource(R.string.accent_edit, color.name))
             }
         }
-    }
-
-    editing?.let { (index, start) ->
-        AccentEditor(
-            start = start,
-            canDelete = index != null,
-            onDismiss = { editing = null },
-            onSave = { color ->
-                custom = if (index == null) custom + color else custom.toMutableList().also { it[index] = color }
-                prefs.customColors = custom
-                onSelect(color.value)
-                editing = null
-            },
-            onDelete = {
-                custom = custom.filterIndexed { i, _ -> i != index }
-                prefs.customColors = custom
-                editing = null
-            },
-        )
     }
 }
 
@@ -237,16 +254,12 @@ private fun editedAccent(kind: AccentKind, stops: List<EditStop>, angle: Int): A
 /**
  * Makes or changes one of the user's colors: its name, kind, colors (2 to 7 for a gradient, each with a place for a
  * material color) and angle, with a preview of how it looks on a switch, the title, a bar and the edge strip. Paste
- * reads a color copied in Minipad Next, and Copy writes this one the same way.
+ * reads a color copied in Minipad Next, and Copy writes this one the same way. [inPanel] tells whether it is shown in
+ * the panel's window or in an activity.
  */
 @Composable
-private fun AccentEditor(
-    start: CustomColor,
-    canDelete: Boolean,
-    onDismiss: () -> Unit,
-    onSave: (CustomColor) -> Unit,
-    onDelete: () -> Unit,
-) {
+fun AccentEditor(edit: AccentEdit, inPanel: Boolean, onClose: () -> Unit) {
+    val start = edit.start
     val context = LocalContext.current
     val initial = remember { Accent.parse(start.value) ?: Accent.parse(ColorLibrary.DEFAULT)!! }
     var name by remember { mutableStateOf(start.name) }
@@ -256,17 +269,20 @@ private fun AccentEditor(
     // A paste starts the controls that keep their own position over.
     var pastes by remember { mutableIntStateOf(0) }
     val accent = editedAccent(kind, stops, angle)
+    val sameAs = accent?.let { edit.sameAs(it.format()) }
     val clipboard = remember { context.getSystemService(ClipboardManager::class.java) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(if (canDelete) R.string.accent_edit_title else R.string.accent_new_title)) },
+    EditorDialog(
+        inPanel = inPanel,
+        onDismiss = onClose,
+        title = { Text(stringResource(if (edit.isNew) R.string.accent_new_title else R.string.accent_edit_title)) },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (accent != null) AccentPreview(accent)
+                if (sameAs != null) Hint(stringResource(R.string.accent_same, sameAs))
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -343,8 +359,13 @@ private fun AccentEditor(
                         border = outlinedButtonBorder(accent != null),
                     ) { Text(stringResource(R.string.accent_copy)) }
                 }
-                if (canDelete) {
-                    TextButton(onClick = onDelete) {
+                if (!edit.isNew) {
+                    TextButton(
+                        onClick = {
+                            edit.onDelete()
+                            onClose()
+                        },
+                    ) {
                         Text(stringResource(R.string.accent_delete), color = MaterialTheme.colorScheme.error)
                     }
                 }
@@ -352,20 +373,50 @@ private fun AccentEditor(
         },
         confirmButton = {
             TextButton(
-                onClick = { accent?.let { onSave(CustomColor(name.trim().ifEmpty { start.name }, it.format())) } },
-                enabled = accent != null,
+                onClick = {
+                    accent?.let { edit.onSave(CustomColor(name.trim().ifEmpty { start.name }, it.format())) }
+                    onClose()
+                },
+                enabled = accent != null && sameAs == null,
             ) { Text(stringResource(R.string.done)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) }
         },
     )
+}
+
+/** An [AlertDialog], or in the panel's window, which cannot open one, the same as a [PanelDialog]. */
+@Composable
+private fun EditorDialog(
+    inPanel: Boolean,
+    onDismiss: () -> Unit,
+    title: @Composable () -> Unit,
+    text: @Composable () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    dismissButton: @Composable () -> Unit,
+) {
+    if (!inPanel) {
+        AlertDialog(onDismiss, confirmButton, dismissButton = dismissButton, title = title, text = text)
+        return
+    }
+    // Stays clear of the keyboard, and scrolls when there is too little room.
+    PanelDialog(onDismiss, Modifier.safeDrawingPadding()) {
+        ProvideTextStyle(MaterialTheme.typography.titleMedium, title)
+        Box(Modifier.weight(1f, fill = false)) { text() }
+        Row(Modifier.align(Alignment.End)) {
+            dismissButton()
+            confirmButton()
+        }
+    }
 }
 
 /** How [accent] looks: on a switch that is on, as the title, as a bar and as the edge strip. */
 @Composable
 private fun AccentPreview(accent: Accent) {
+    val dark = LocalThemeExtras.current.dark
     val brush = remember(accent) { accent.brush() }
+    val readableBrush = remember(accent, dark) { accent.readable(dark).brush() }
     val strip = remember(accent) { accent.copy(angle = 180).brush() }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(
@@ -383,12 +434,12 @@ private fun AccentPreview(accent: Accent) {
             )
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge.copy(brush = brush))
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge.copy(brush = readableBrush))
             Canvas(
                 Modifier
                     .fillMaxWidth()
                     .height(4.dp),
-            ) { drawRoundRect(brush, cornerRadius = CornerRadius(size.height / 2)) }
+            ) { drawRoundRect(readableBrush, cornerRadius = CornerRadius(size.height / 2)) }
         }
         Box(
             Modifier
@@ -417,6 +468,8 @@ private fun StopEditor(
 ) {
     val color = parseHex(stop.hex)
     var picking by remember { mutableStateOf(false) }
+    // Hue, saturation and brightness as the sliders were last set.
+    var sliders by remember { mutableStateOf(FloatArray(3)) }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             Box(
@@ -445,10 +498,16 @@ private fun StopEditor(
             }
         }
         if (picking && color != null) {
-            val hsv = remember(color) { FloatArray(3).also { android.graphics.Color.colorToHSV(color, it) } }
+            // Grey and black have no hue in their hex, so what the sliders were set to counts as long as it gives the
+            // color; it no longer does after typing one or moving the colors.
+            val hsv = if (Accent.hex(android.graphics.Color.HSVToColor(sliders)) == Accent.hex(color)) {
+                sliders
+            } else {
+                FloatArray(3).also { android.graphics.Color.colorToHSV(color, it) }
+            }
             fun set(hue: Float = hsv[0], saturation: Float = hsv[1], value: Float = hsv[2]) {
-                val picked = android.graphics.Color.HSVToColor(floatArrayOf(hue, saturation, value))
-                onChange(stop.copy(hex = Accent.hex(picked)))
+                sliders = floatArrayOf(hue, saturation, value)
+                onChange(stop.copy(hex = Accent.hex(android.graphics.Color.HSVToColor(sliders))))
             }
             LabeledSlider(R.string.accent_hue, hsv[0], 0f..360f) { set(hue = it) }
             LabeledSlider(R.string.accent_saturation, hsv[1], 0f..1f) { set(saturation = it) }
