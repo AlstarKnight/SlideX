@@ -98,7 +98,7 @@ SlideX 不收集任何数据。只有两处会联网：一言卡片从 hitokoto.
 - 配置了签名密钥时，生成固定签名的发布版；只有合并进 main 后才会更新上面的下载链接，PR 只编译、不发布。需要在仓库 Secrets 里配置 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`
 - 构建号（versionCode）就是这个工作流的运行次数，所以每次构建都能覆盖安装上一次的。不要删掉重建 Android CI 工作流，也不要改它的名字：运行次数会从 1 重新数，新包就装不上去了，只能先卸载
 
-本地编译需要 JDK 17 和 Android SDK（compileSdk 36）：
+本地编译需要 JDK 17 和 Android SDK（compileSdk 37.1）：
 
 ```
 ./gradlew testDebugUnitTest assembleDebug
