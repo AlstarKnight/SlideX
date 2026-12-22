@@ -72,6 +72,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -110,6 +111,7 @@ import androidx.compose.ui.zIndex
 import androidx.core.graphics.toColorInt
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -274,8 +276,13 @@ fun PanelContent(
                                             onClose()
                                         },
                                         onAddPage = {
+                                            val before = pagerState.layoutInfo
                                             store.update { it.addPage() }
-                                            scope.launch { pagerState.animateScrollToPage(config.pages.size) }
+                                            scope.launch {
+                                                // The pager scrolls no further than the pages it has laid out.
+                                                snapshotFlow { pagerState.layoutInfo }.first { it !== before }
+                                                pagerState.animateScrollToPage(config.pages.lastIndex)
+                                            }
                                         },
                                         onDeletePage = {
                                             store.update { it.removePage(pageIndex) }
