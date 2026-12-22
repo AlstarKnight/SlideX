@@ -24,7 +24,7 @@
     <string name="page_config">配置管理</string>
     <string name="page_config_summary">多套配置切换，导出、导入</string>
     <string name="page_about">关于</string>
-    <string name="page_about_summary">版本、检查更新、闪退记录、项目主页</string>
+    <string name="page_about_summary">版本、检查更新、面板打开用时、闪退记录、项目主页</string>
     <string name="setting_show_notification">显示常驻通知</string>
     <string name="show_notification_hint">关闭后通知栏不再显示 SlideX，但后台更容易被系统清理。</string>
     <string name="setting_temp_hide">临时隐藏多久</string>
@@ -405,6 +405,10 @@
     <string name="update_failed">没查到：%1$s</string>
     <string name="update_local">本地构建，不检查</string>
     <string name="update_download">下载新版</string>
+    <string name="open_times_title">面板打开用时</string>
+    <string name="open_times_none">SlideX 启动后还没打开过面板。</string>
+    <string name="open_times_first">SlideX 启动后第一次打开用了 %1$d 毫秒。</string>
+    <string name="open_times">SlideX 启动后第一次打开用了 %1$d 毫秒；之后打开 %2$d 次，一般 %3$d 毫秒，最慢 %4$d 毫秒。</string>
     <string name="crash_title">闪退记录</string>
     <string name="crash_none">没有闪退记录</string>
     <string name="crash_summary">一共记下 %1$d 次，最近一次在 %2$s。复制以后发给开发者，就能看到是哪里出的错。</string>

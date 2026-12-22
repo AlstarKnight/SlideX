@@ -642,10 +642,7 @@ private fun UsageCardContent(
         return
     }
     val count = card.columns * USAGE_ROWS
-    val apps by produceState<List<AppItem>?>(null, card.kind, count) {
-        value = withContext(Dispatchers.IO) { UsageApps.load(context, card.kind, count) }
-    }
-    val list = apps ?: return
+    val list = rememberLoaded(card.kind to count) { UsageApps.load(context, card.kind, count) } ?: return
     if (list.isEmpty()) {
         Text(
             stringResource(R.string.usage_empty),

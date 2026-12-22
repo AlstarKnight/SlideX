@@ -904,7 +904,25 @@ private fun AboutSettings() {
         }
         Hint(stringResource(R.string.about_credits))
     }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) OpenTimesSection()
     CrashLogSection()
+}
+
+/** 面板打开用时 (roadmap 21): how fast the panel opens on this phone, which no test elsewhere can tell. */
+@Composable
+private fun OpenTimesSection() {
+    val times = remember { OpenTimes.summary }
+    Section {
+        Text(stringResource(R.string.open_times_title))
+        Hint(
+            when {
+                times == null -> stringResource(R.string.open_times_none)
+                times.later == 0 -> stringResource(R.string.open_times_first, times.first)
+                else ->
+                    stringResource(R.string.open_times, times.first, times.later, times.median, times.slowest)
+            },
+        )
+    }
 }
 
 /** 检查更新 (roadmap 17): asks GitHub which commit the "latest" pre-release holds, only when tapped. */
