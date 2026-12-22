@@ -7,8 +7,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -84,7 +82,6 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -671,7 +668,7 @@ private fun UsageCardContent(
 
 private const val USAGE_ROWS = 2
 
-/** Another app's widget. A tap on it usually opens that app, so the panel closes to show it. */
+/** Another app's widget. When a tap on it opens an app, the panel closes to show it; its other buttons keep it open. */
 @Composable
 private fun WidgetCardContent(card: WidgetCard, editing: Boolean, onClose: () -> Unit) {
     val context = LocalContext.current
@@ -685,37 +682,20 @@ private fun WidgetCardContent(card: WidgetCard, editing: Boolean, onClose: () ->
         )
         return
     }
+    val onOpenScreen by rememberUpdatedState({ if (!editing) onClose() })
     BoxWithConstraints(
         Modifier
             .fillMaxWidth()
             .height(card.heightDp.dp)
-            .padding(bottom = 8.dp)
-            .then(if (editing) Modifier else Modifier.observeTaps(onClose)),
+            .padding(bottom = 8.dp),
     ) {
         val width = maxWidth.value
         val height = maxHeight.value
         AndroidView(
-            factory = { WidgetHost.get(it).createView(it, card.widgetId, info) },
+            factory = { WidgetHost.get(it).createView(WidgetContext(it) { onOpenScreen() }, card.widgetId, info) },
             modifier = Modifier.fillMaxSize(),
             update = { it.updateSize(width, height) },
         )
-    }
-}
-
-/** Calls [onTap] after a tap anywhere inside, without taking the touch from the views underneath. */
-private fun Modifier.observeTaps(onTap: () -> Unit) = pointerInput(onTap) {
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        while (true) {
-            val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
-            val moved = (change.position - down.position).getDistance() > viewConfiguration.touchSlop
-            val held = change.uptimeMillis - down.uptimeMillis > viewConfiguration.longPressTimeoutMillis
-            if (moved || held) break
-            if (!change.pressed) {
-                onTap()
-                break
-            }
-        }
     }
 }
 
