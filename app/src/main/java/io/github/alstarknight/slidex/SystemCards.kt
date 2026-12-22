@@ -300,7 +300,11 @@ fun PermissionHint(message: Int, onGrant: () -> Unit) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        OutlinedButton(onClick = onGrant) { Text(stringResource(R.string.permission_grant)) }
+        OutlinedButton(
+            onClick = onGrant,
+            colors = outlinedButtonColors(),
+            border = outlinedButtonBorder(),
+        ) { Text(stringResource(R.string.permission_grant)) }
     }
 }
 

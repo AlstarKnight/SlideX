@@ -193,16 +193,19 @@ private fun TextStyleRows(card: TextCard, store: ConfigStore) {
             selected = card.bold,
             onClick = { update { it.copy(bold = !it.bold) } },
             label = { Text(stringResource(R.string.text_bold)) },
+            border = filterChipBorder(card.bold),
         )
         FilterChip(
             selected = card.italic,
             onClick = { update { it.copy(italic = !it.italic) } },
             label = { Text(stringResource(R.string.text_italic)) },
+            border = filterChipBorder(card.italic),
         )
         FilterChip(
             selected = card.centered,
             onClick = { update { it.copy(centered = !it.centered) } },
             label = { Text(stringResource(R.string.text_centered)) },
+            border = filterChipBorder(card.centered),
         )
     }
     SwitchRow(stringResource(R.string.text_card_background), card.cardBackground) { on ->
@@ -213,6 +216,7 @@ private fun TextStyleRows(card: TextCard, store: ConfigStore) {
         selected = card.color == null,
         onClick = { update { it.copy(color = null) } },
         label = { Text(stringResource(R.string.text_color_theme)) },
+        border = filterChipBorder(card.color == null),
     )
     TEXT_COLORS.chunked(5).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -277,7 +281,12 @@ fun PageStyleEditor(pageIndex: Int, style: PageStyle, store: ConfigStore, onPick
             Hint(stringResource(R.string.page_own_theme_hint))
             HorizontalDivider()
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onPickBackground, modifier = Modifier.weight(1f)) {
+                OutlinedButton(
+                    onClick = onPickBackground,
+                    modifier = Modifier.weight(1f),
+                    colors = outlinedButtonColors(),
+                    border = outlinedButtonBorder(),
+                ) {
                     val label = if (style.background == null) R.string.background_pick else R.string.background_change
                     Text(stringResource(label))
                 }
@@ -288,6 +297,8 @@ fun PageStyleEditor(pageIndex: Int, style: PageStyle, store: ConfigStore, onPick
                             store.deleteUnused()
                         },
                         modifier = Modifier.weight(1f),
+                        colors = outlinedButtonColors(),
+                        border = outlinedButtonBorder(),
                     ) {
                         Text(stringResource(R.string.background_remove))
                     }

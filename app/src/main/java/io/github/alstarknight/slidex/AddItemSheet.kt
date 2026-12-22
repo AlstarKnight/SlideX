@@ -80,7 +80,12 @@ fun AddItemSheet(onAdd: (List<Item>) -> Unit, onDismiss: () -> Unit, excludedAct
             }
             Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(R.string.add_tab_apps, R.string.add_tab_actions, R.string.add_tab_link).forEachIndexed { i, label ->
-                    FilterChip(selected = tab == i, onClick = { tab = i }, label = { Text(stringResource(label)) })
+                    FilterChip(
+                        selected = tab == i,
+                        onClick = { tab = i },
+                        label = { Text(stringResource(label)) },
+                        border = filterChipBorder(tab == i),
+                    )
                 }
             }
             when (tab) {
