@@ -141,6 +141,10 @@ fun PanelConfig.setColumns(cardId: String, columns: Int): PanelConfig = mapCard(
     }
 }
 
+fun PanelConfig.setUsageRows(cardId: String, rows: Int): PanelConfig = mapCard(cardId) {
+    if (it is UsageCard) it.copy(rows = rows.coerceIn(USAGE_ROW_RANGE)) else it
+}
+
 fun PanelConfig.addItems(cardId: String, items: List<Item>): PanelConfig = mapCard(cardId) {
     if (it is GridCard) it.copy(items = it.items + items) else it
 }

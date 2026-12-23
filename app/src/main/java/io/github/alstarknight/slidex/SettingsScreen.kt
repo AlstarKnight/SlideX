@@ -110,7 +110,7 @@ private enum class SettingsPage(@StringRes val title: Int, @StringRes val summar
 }
 
 /** Which special permissions SlideX holds; read again whenever the settings come back into view. */
-private data class Permissions(
+data class Permissions(
     val overlay: Boolean,
     val notifications: Boolean,
     val accessibility: Boolean,
@@ -141,6 +141,8 @@ fun SettingsScreen(prefs: Prefs) {
     val context = LocalContext.current
     var permissions by remember { mutableStateOf(readPermissions(context)) }
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    // Someone who updates has the overlay permission already and does not need the guide.
+    var showGuide by rememberSaveable { mutableStateOf(!prefs.guideSeen && !permissions.overlay) }
 
     LifecycleResumeEffect(Unit) {
         permissions = readPermissions(context)
@@ -148,9 +150,13 @@ fun SettingsScreen(prefs: Prefs) {
         if (prefs.serviceEnabled && permissions.overlay) PanelService.start(context)
         onPauseOrDispose {}
     }
-    BackHandler(enabled = page != null) { page = null }
+    BackHandler(enabled = page != null) { if (showGuide) showGuide = false else page = null }
 
     Surface(Modifier.fillMaxSize()) {
+        if (showGuide) {
+            SetupGuide(prefs, permissions, onDone = { showGuide = false })
+            return@Surface
+        }
         val current = page
         if (current == null) {
             SettingsHome(prefs, permissions, onOpen = { page = it })
@@ -160,7 +166,7 @@ fun SettingsScreen(prefs: Prefs) {
         key(current) {
             SettingsSubpage(current, onBack = { page = null }) {
                 when (current) {
-                    SettingsPage.PERMISSIONS -> PermissionSettings(permissions) {
+                    SettingsPage.PERMISSIONS -> PermissionSettings(permissions, onOpenGuide = { showGuide = true }) {
                         permissions = readPermissions(context)
                     }
                     SettingsPage.TRIGGER -> TriggerSettings(prefs, permissions.accessibility)
@@ -296,8 +302,16 @@ private fun SettingsSubpage(page: SettingsPage, onBack: () -> Unit, content: @Co
 }
 
 @Composable
-private fun PermissionSettings(permissions: Permissions, onChanged: () -> Unit) {
+private fun PermissionSettings(permissions: Permissions, onOpenGuide: () -> Unit, onChanged: () -> Unit) {
     val context = LocalContext.current
+    OutlinedButton(
+        onClick = onOpenGuide,
+        modifier = Modifier.fillMaxWidth(),
+        colors = outlinedButtonColors(),
+        border = outlinedButtonBorder(),
+    ) {
+        Text(stringResource(R.string.guide_open))
+    }
     val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         onChanged()
     }
@@ -546,6 +560,11 @@ private fun ThemeSettings(prefs: Prefs) {
             seeThrough = it
             prefs.brightnessSeeThrough = it
         }
+        var volumeBar by remember { mutableStateOf(prefs.volumeShowsSystemBar) }
+        SwitchRow(stringResource(R.string.setting_volume_system_bar), volumeBar) {
+            volumeBar = it
+            prefs.volumeShowsSystemBar = it
+        }
         SliderRow(stringResource(R.string.setting_scrim), "%", prefs.scrimPercent, 0..80) { prefs.scrimPercent = it }
         Hint(stringResource(R.string.scrim_hint))
     }
@@ -576,6 +595,14 @@ private fun AppearanceSettings(prefs: Prefs) {
         SliderRow(stringResource(R.string.setting_card_padding), "dp", start.cardPaddingDp, CARD_PADDING_RANGE) { value ->
             change { it.copy(cardPaddingDp = value) }
         }
+        DefaultSliderRow(
+            stringResource(R.string.setting_icon_size),
+            "dp",
+            start.iconSizeDp,
+            ICON_SIZE_RANGE,
+            defaultLabel = R.string.icon_size_auto,
+        ) { value -> change { it.copy(iconSizeDp = value) } }
+        Hint(stringResource(R.string.icon_size_hint))
         SliderRow(stringResource(R.string.setting_label_size), "sp", start.labelSizeSp, LABEL_SIZE_RANGE) { value ->
             change { it.copy(labelSizeSp = value) }
         }
@@ -613,6 +640,7 @@ fun ColorChoice(
     title: String,
     initial: String?,
     @StringRes followLabel: Int = R.string.color_follow_theme,
+    swatches: List<String> = SWATCHES,
     onSelect: (String?) -> Unit,
 ) {
     var selected by remember { mutableStateOf(initial) }
@@ -633,7 +661,7 @@ fun ColorChoice(
                 label = { Text(stringResource(followLabel)) },
                 border = filterChipBorder(selected == null),
             )
-            SWATCHES.forEach { color ->
+            swatches.forEach { color ->
                 val chosen = color == selected
                 Box(
                     Modifier
@@ -653,7 +681,7 @@ fun ColorChoice(
 }
 
 /** Colors offered for the panel's background, cards and switches: light and dark neutrals, soft tints, strong colors. */
-private val SWATCHES = listOf(
+val SWATCHES = listOf(
     "#FFFFFF", "#F2F2F7", "#FFF8E7", "#E8F0FE", "#E6F4EA", "#FCE8F0",
     "#1C1C1E", "#000000", "#0E1024", "#1F2A44",
     "#3E63DD", "#5B47D6", "#34A853", "#F29900", "#E8453C", "#00A3BF",
@@ -1397,11 +1425,11 @@ private fun hasNotificationPermission(context: Context): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
         PackageManager.PERMISSION_GRANTED
 
-private fun overlaySettingsIntent(context: Context) =
+fun overlaySettingsIntent(context: Context) =
     Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:${context.packageName}".toUri())
 
 @SuppressLint("BatteryLife")
-private fun batteryOptimizationIntent(context: Context) =
+fun batteryOptimizationIntent(context: Context) =
     Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:${context.packageName}".toUri())
 
 private fun toast(context: Context, message: Int) {

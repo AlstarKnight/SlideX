@@ -1,5 +1,6 @@
 package io.github.alstarknight.slidex
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -165,13 +166,32 @@ private fun CardLookRows(card: Card, update: ((CardStyle) -> CardStyle) -> Unit)
             followLabel = default,
         ) { color -> update { it.copy(switchOffColor = color) } }
     }
+    if (card is SystemCard && card.kind == SystemKind.BATTERY) {
+        // The strong colors first: the bar is thin.
+        val swatches = SWATCHES.reversed()
+        ColorChoice(stringResource(R.string.battery_color), style.batteryColor, swatches = swatches) { color ->
+            update { it.copy(batteryColor = color) }
+        }
+        ColorChoice(
+            stringResource(R.string.battery_low_color, LOW_BATTERY_PERCENT),
+            style.batteryLowColor,
+            swatches = swatches,
+        ) { color -> update { it.copy(batteryLowColor = color) } }
+    }
     Hint(stringResource(R.string.card_look_hint))
 }
 
-/** A [SliderRow] over [range] with one more stop before it, "default", which stands for null. */
+/** A [SliderRow] over [range] with one more stop before it, [defaultLabel], which stands for null. */
 @Composable
-private fun DefaultSliderRow(title: String, unit: String, value: Int?, range: IntRange, onChange: (Int?) -> Unit) {
-    val default = stringResource(R.string.style_default)
+fun DefaultSliderRow(
+    title: String,
+    unit: String,
+    value: Int?,
+    range: IntRange,
+    @StringRes defaultLabel: Int = R.string.style_default,
+    onChange: (Int?) -> Unit,
+) {
+    val default = stringResource(defaultLabel)
     val stop = range.first - 1
     SliderRow(title, unit, value ?: stop, stop..range.last, valueText = { if (it == stop) default else "$it$unit" }) {
         onChange(it.takeIf { picked -> picked != stop })

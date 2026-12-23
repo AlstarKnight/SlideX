@@ -56,6 +56,30 @@
     <string name="shizuku_not_running">Shizuku 没有在运行，点「去开启」打开它并启动</string>
     <string name="shizuku_no_permission">点「去开启」允许 SlideX 使用 Shizuku</string>
 
+    <string name="guide_open">一步步带我开权限</string>
+    <string name="guide_step">第 %1$d 步，共 %2$d 步</string>
+    <string name="guide_skip">跳过引导</string>
+    <string name="guide_back">上一步</string>
+    <string name="guide_next">下一步</string>
+    <string name="guide_not_now">先不开</string>
+    <string name="guide_overlay">触发条和面板要显示在其他应用上面，必须开这个。</string>
+    <string name="guide_overlay_how">点「去开启」，找到 SlideX，打开开关，再回到这里。</string>
+    <string name="guide_notifications">SlideX 运行时会留一条常驻通知，点它也能打开面板。不想看到的话，以后可以在「高级设置」里关掉。</string>
+    <string name="guide_battery">不开的话，系统可能会在后台关掉 SlideX，面板就滑不出来了。</string>
+    <string name="guide_dialog_how">点「去开启」，在弹窗里选允许。</string>
+    <string name="guide_accessibility">锁屏、截屏、返回这类快捷方式，还有黑名单、情景模式和悬浮图标避开键盘，都要用到它；用不到可以先不开。SlideX 只看当前是哪个应用、键盘在哪里，不读取屏幕上的内容。</string>
+    <string name="guide_accessibility_how">点「去开启」，在列表里找到 SlideX（有的手机要先点「已下载的应用」），打开开关，再回到这里。</string>
+    <string name="guide_restricted">开关是灰的、点不动？先点一次它，再打开应用信息页，在右上角菜单里选「允许受限设置」，然后回来重新开。</string>
+    <string name="guide_app_info">打开应用信息页</string>
+    <string name="guide_done">可以用了</string>
+    <string name="guide_done_edge_left">点「开始使用」后，屏幕左侧边缘会出现一条触发条，从那里往里滑就能打开面板。</string>
+    <string name="guide_done_edge_right">点「开始使用」后，屏幕右侧边缘会出现一条触发条，从那里往里滑就能打开面板。</string>
+    <string name="guide_done_ball">点「开始使用」后，屏幕上会出现悬浮图标，从它往屏幕中间横着滑就能拉出面板。</string>
+    <string name="guide_done_more">触发方式和位置可以在「触发设置」里改。其他权限用到时再开，都在「权限管理」里。</string>
+    <string name="guide_start">开始使用</string>
+    <string name="guide_no_overlay">还差悬浮窗权限</string>
+    <string name="guide_later">以后再说</string>
+
     <string name="section_trigger_mode">触发</string>
     <string name="section_position">位置</string>
     <string name="section_area">区域</string>
@@ -173,6 +197,7 @@
     <string name="setting_panel_width">负一屏宽度</string>
     <string name="setting_panel_blur">背景模糊</string>
     <string name="setting_brightness_see_through">调节亮度时面板变透明</string>
+    <string name="setting_volume_system_bar">拖完音量后弹出系统音量条</string>
     <string name="panel_blur_hint">打开面板时把后面的界面模糊。部分手机在省电模式下或系统关闭了模糊效果时不生效。</string>
     <string name="setting_scrim">背景遮罩</string>
     <string name="scrim_hint">打开面板时把后面的界面调暗多少，调到 0 就不调暗。下次打开面板时生效。</string>
@@ -182,6 +207,9 @@
     <string name="setting_card_gap">卡片间距</string>
     <string name="setting_panel_padding">面板边距</string>
     <string name="setting_card_padding">卡片内边距</string>
+    <string name="setting_icon_size">图标大小</string>
+    <string name="icon_size_auto">自动</string>
+    <string name="icon_size_hint">选「自动」时看每行放几个。单独调过左右间距的卡片，图标大小跟着间距走。</string>
     <string name="setting_label_size">图标名称字号</string>
     <string name="setting_background_color">面板背景色</string>
     <string name="background_color_hint">用在没有背景图片的页面上；直接显示在页面上的文字会自动换成深色或白色。</string>
@@ -212,7 +240,7 @@
     <string name="card_column_gap">图标左右间距</string>
     <string name="column_gap_auto">自动</string>
     <string name="card_row_gap">图标上下间距</string>
-    <string name="card_gap_hint">调了左右间距，图标会放大或缩小来填满剩下的宽度；选「自动」时图标大小只看每行几个。</string>
+    <string name="card_gap_hint">调了左右间距，图标会放大或缩小来填满剩下的宽度；选「自动」时用「主题外观」里设的图标大小。</string>
     <string name="card_height">高度</string>
     <string name="height_auto">自动</string>
     <string name="text_size">文字大小</string>
@@ -229,6 +257,8 @@
     <string name="card_width_hint">半宽和三分之一的卡片会和后面的卡片并排，一行放不下就换到下一行。编辑时每张卡片都先占满一行。</string>
     <string name="card_look">这张卡片的样式</string>
     <string name="card_color">卡片颜色</string>
+    <string name="battery_color">电量条颜色</string>
+    <string name="battery_low_color">电量 %1$d%% 及以下时的颜色</string>
     <string name="card_look_hint">选「默认」时和其他卡片一样，跟随「主题外观」里「卡片和图标」的设置。</string>
 
     <string name="panel_open_settings">设置</string>
@@ -255,6 +285,7 @@
     <string name="card_delete">删除卡片</string>
     <string name="card_empty">还没有图标，进入编辑模式后点「添加」。</string>
     <string name="card_columns">每行 %d 个</string>
+    <string name="card_rows">最多显示 %d 行</string>
     <string name="card_columns_fewer">减少</string>
     <string name="card_columns_more">增加</string>
     <string name="item_add">添加</string>

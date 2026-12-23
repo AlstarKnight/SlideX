@@ -150,7 +150,8 @@ class ConfigTest {
 
     @Test
     fun systemCardsRoundTripAndRename() {
-        val battery = SystemCard("s", "电量", SystemKind.BATTERY)
+        val colors = CardStyle(batteryColor = "#34A853", batteryLowColor = "#F29900")
+        val battery = SystemCard("s", "电量", SystemKind.BATTERY, style = colors)
         val withSystem = config.addCard(1, battery)
         assertEquals(withSystem, parseConfig(withSystem.toJson()))
         assertEquals("电池", withSystem.renameCard("s", "电池").pages[1].cards[0].title)
@@ -164,6 +165,18 @@ class ConfigTest {
         assertEquals("最近", withUsage.renameCard("u", "最近").pages[1].cards[0].title)
         assertEquals(5, (withUsage.setColumns("u", 5).pages[1].cards[0] as UsageCard).columns)
         assertEquals(COLUMN_RANGE.last, (withUsage.setColumns("u", 9).pages[1].cards[0] as UsageCard).columns)
+    }
+
+    @Test
+    fun usageCardsSavedBeforeRowsExistedKeepTwoAndRowsStayInRange() {
+        val saved = parseConfig("""{"pages":[{"cards":[{"type":"usage","id":"u","title":"t","kind":"RECENT"}]}]}""")
+        fun rowsAfter(n: Int) = (saved.setUsageRows("u", n).pages[0].cards[0] as UsageCard).rows
+        assertEquals(2, (saved.pages[0].cards[0] as UsageCard).rows)
+        assertEquals(4, rowsAfter(4))
+        assertEquals(USAGE_ROW_RANGE.last, rowsAfter(99))
+        assertEquals(USAGE_ROW_RANGE.first, rowsAfter(0))
+        assertEquals(saved.setUsageRows("u", 4), parseConfig(saved.setUsageRows("u", 4).toJson()))
+        assertEquals(config, config.setUsageRows("g", 4))
     }
 
     @Test
