@@ -107,6 +107,9 @@ data class CardStyle(
     val labelSizeSp: Int? = null,
     val switchOnColor: String? = null,
     val switchOffColor: String? = null,
+    /** Color of the battery card's bar, and of the bar while the battery is low. */
+    val batteryColor: String? = null,
+    val batteryLowColor: String? = null,
 )
 
 /** How much of a row a card takes, in [ROW_UNITS]; narrower cards share a row with the cards after them. */
@@ -148,7 +151,7 @@ data class GridCard(
     val rowGapDp: Int = DEFAULT_ROW_GAP,
     /**
      * Space between icons side by side in dp, the icons growing or shrinking to fill the rest of the width; null
-     * gives them a set size for the number of [columns].
+     * gives them the size set for all cards, or else one for the number of [columns].
      */
     val columnGapDp: Int? = null,
     override val style: CardStyle = CardStyle(),
@@ -233,12 +236,17 @@ data class UsageCard(
     override val title: String,
     val kind: UsageKind,
     val columns: Int = DEFAULT_COLUMNS,
+    /** How many rows of apps are shown at most. */
+    val rows: Int = DEFAULT_USAGE_ROWS,
     override val showTitle: Boolean = true,
     val showLabels: Boolean = true,
     val rowGapDp: Int = DEFAULT_ROW_GAP,
     val columnGapDp: Int? = null,
     override val style: CardStyle = CardStyle(),
 ) : Card
+
+const val DEFAULT_USAGE_ROWS = 2
+val USAGE_ROW_RANGE = 1..6
 
 @Serializable
 enum class UsageKind { RECENT, FREQUENT }
