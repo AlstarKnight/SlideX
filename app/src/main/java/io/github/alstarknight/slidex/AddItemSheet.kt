@@ -100,9 +100,7 @@ fun AddItemSheet(onAdd: (List<Item>) -> Unit, onDismiss: () -> Unit, excludedAct
 @Composable
 private fun AppPicker(selected: List<Item>, onToggle: (Item) -> Unit) {
     val context = LocalContext.current
-    val apps by produceState<List<AppEntry>?>(null) {
-        value = withContext(Dispatchers.IO) { InstalledApps.load(context) }
-    }
+    val apps = rememberLoaded("apps") { InstalledApps.load(context) }
     var query by remember { mutableStateOf("") }
     OutlinedTextField(
         value = query,
@@ -114,12 +112,11 @@ private fun AppPicker(selected: List<Item>, onToggle: (Item) -> Unit) {
         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
         placeholder = { Text(stringResource(R.string.search_apps)) },
     )
-    val list = apps
-    if (list == null) {
+    if (apps == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
     }
-    val filtered = searchApps(list, query) { it.search }
+    val filtered = searchApps(apps, query) { it.search }
     LazyColumn {
         items(filtered, key = { "${it.packageName}/${it.activityName}" }) { app ->
             val item = AppItem(app.label, app.packageName, app.activityName)
@@ -288,9 +285,7 @@ private fun LinkForm(onAdd: (LinkItem) -> Unit) {
 fun AppDrawer(onLaunch: (AppItem) -> Unit, onDismiss: () -> Unit) {
     BackHandler(onBack = onDismiss)
     val context = LocalContext.current
-    val apps by produceState<List<AppEntry>?>(null) {
-        value = withContext(Dispatchers.IO) { InstalledApps.load(context) }
-    }
+    val apps = rememberLoaded("apps") { InstalledApps.load(context) }
     var query by remember { mutableStateOf("") }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.safeDrawingPadding()) {
@@ -310,11 +305,10 @@ fun AppDrawer(onLaunch: (AppItem) -> Unit, onDismiss: () -> Unit) {
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 placeholder = { Text(stringResource(R.string.search_apps)) },
             )
-            val list = apps
-            if (list == null) {
+            if (apps == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             } else {
-                AppGrid(searchApps(list, query) { it.search }, onLaunch)
+                AppGrid(searchApps(apps, query) { it.search }, onLaunch)
             }
         }
     }

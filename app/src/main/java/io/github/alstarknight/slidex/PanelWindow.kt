@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.PixelFormat
 import android.os.Build
 import android.view.KeyEvent
+import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.window.OnBackInvokedCallback
@@ -34,6 +35,8 @@ class PanelWindow(
     private val store: ConfigStore,
     private val launcher: ItemLauncher,
     private val onOpenSettings: () -> Unit,
+    /** Called when the panel's first picture is on screen (Android 10+). */
+    private val onShown: () -> Unit,
     private val onClosed: () -> Unit,
 ) {
     private val owner = OverlayLifecycleOwner()
@@ -43,8 +46,11 @@ class PanelWindow(
     /** Whether a finger holds the panel partly out, e.g. while dragging it out from the edge handle. */
     val held: Boolean get() = slide.held != null
 
-    /** Slides the panel out, or with [heldAt] shows it held by a finger at that screen x. */
-    fun show(heldAt: Float? = null) {
+    /**
+     * Slides the panel out, or with [heldAt] shows it held by a finger at that screen x. An [invisible] panel is built
+     * all the same, but nothing of it is drawn and it takes no touches.
+     */
+    fun show(heldAt: Float? = null, invisible: Boolean = false) {
         slide.held = heldAt?.let(::fractionAt)
         owner.start()
         WidgetHost.get(context).startListening()
@@ -78,7 +84,12 @@ class PanelWindow(
                 }
             }
         })
-        windowManager.addView(root, layoutParams())
+        if (invisible) {
+            root.visibility = View.INVISIBLE
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            root.viewTreeObserver.registerFrameCommitCallback(onShown)
+        }
+        windowManager.addView(root, layoutParams(invisible))
         this.root = root
     }
 
@@ -121,7 +132,7 @@ class PanelWindow(
         onClosed()
     }
 
-    private fun layoutParams() = WindowManager.LayoutParams(
+    private fun layoutParams(invisible: Boolean) = WindowManager.LayoutParams(
         WindowManager.LayoutParams.MATCH_PARENT,
         WindowManager.LayoutParams.MATCH_PARENT,
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -139,6 +150,9 @@ class PanelWindow(
         if (blurBehind && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             flags = flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
             blurBehindRadius = (BLUR_RADIUS_DP * context.resources.displayMetrics.density).toInt()
+        }
+        if (invisible) {
+            flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         }
     }
 

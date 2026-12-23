@@ -29,7 +29,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,9 +37,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 val SystemKind.labelRes: Int
@@ -251,23 +247,25 @@ private fun VolumeRow(label: Int, stream: Int) {
     }
 }
 
-private class StorageStats(
-    val ramAvailable: Long,
-    val ramTotal: Long,
-    val diskAvailable: Long,
-    val diskTotal: Long,
-    val uptimeMillis: Long,
-)
+/** Free and total space as text, and how full it is from 0 to 1. Make it off the main thread: writing sizes is slow. */
+private class SpaceStats(context: Context, available: Long, total: Long) {
+    val text: String = context.getString(
+        R.string.storage_available,
+        Formatter.formatShortFileSize(context, available),
+        Formatter.formatShortFileSize(context, total),
+    )
+    val used: Float = if (total > 0) (total - available).toFloat() / total else 0f
+}
+
+private class StorageStats(val ram: SpaceStats, val disk: SpaceStats, val uptimeMillis: Long)
 
 private fun readStorageStats(context: Context): StorageStats {
     val memory = ActivityManager.MemoryInfo()
     context.getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
     val disk = StatFs(Environment.getDataDirectory().path)
     return StorageStats(
-        ramAvailable = memory.availMem,
-        ramTotal = memory.totalMem,
-        diskAvailable = disk.availableBytes,
-        diskTotal = disk.totalBytes,
+        ram = SpaceStats(context, memory.availMem, memory.totalMem),
+        disk = SpaceStats(context, disk.availableBytes, disk.totalBytes),
         uptimeMillis = SystemClock.elapsedRealtime(),
     )
 }
@@ -275,16 +273,10 @@ private fun readStorageStats(context: Context): StorageStats {
 @Composable
 private fun StorageInfo() {
     val context = LocalContext.current
-    val stats by produceState<StorageStats?>(null) {
-        while (true) {
-            value = withContext(Dispatchers.IO) { readStorageStats(context) }
-            delay(STORAGE_REFRESH_MS)
-        }
-    }
-    val current = stats ?: return
-    UsageRow(R.string.storage_ram, current.ramAvailable, current.ramTotal)
-    UsageRow(R.string.storage_internal, current.diskAvailable, current.diskTotal)
-    val minutes = current.uptimeMillis / 60_000
+    val stats = rememberLoaded("storage", STORAGE_REFRESH_MS) { readStorageStats(context) } ?: return
+    UsageRow(R.string.storage_ram, stats.ram)
+    UsageRow(R.string.storage_internal, stats.disk)
+    val minutes = stats.uptimeMillis / 60_000
     Text(
         stringResource(R.string.uptime, minutes / (24 * 60), minutes / 60 % 24, minutes % 60),
         style = MaterialTheme.typography.bodySmall,
@@ -293,22 +285,17 @@ private fun StorageInfo() {
 }
 
 @Composable
-private fun UsageRow(label: Int, available: Long, total: Long) {
-    val context = LocalContext.current
+private fun UsageRow(label: Int, space: SpaceStats) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row {
             Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             Text(
-                stringResource(
-                    R.string.storage_available,
-                    Formatter.formatShortFileSize(context, available),
-                    Formatter.formatShortFileSize(context, total),
-                ),
+                space.text,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        AccentBar(progress = if (total > 0) (total - available).toFloat() / total else 0f)
+        AccentBar(progress = space.used)
     }
 }
 

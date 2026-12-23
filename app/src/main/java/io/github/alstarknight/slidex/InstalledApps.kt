@@ -17,7 +17,10 @@ import java.text.Collator
 data class AppEntry(val label: String, val packageName: String, val activityName: String, val search: SearchKey)
 
 object InstalledApps {
-    private val icons = LruCache<String, ImageBitmap>(200)
+    /** By size in memory, not by number: a large icon takes several times the space of a small one. */
+    private val icons = object : LruCache<String, ImageBitmap>(ICON_CACHE_BYTES) {
+        override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
+    }
 
     /**
      * Launcher activities of all installed apps (or, with [Intent.CATEGORY_HOME], the home screens), sorted by
@@ -87,6 +90,9 @@ object InstalledApps {
 
     // Icons are kept per size, since grid icons grow and shrink with their spacing.
     private fun sizedKey(key: String, sizePx: Int) = "$key@$sizePx"
+
+    /** About 230 icons of the usual size on a phone with 3 pixels per dp. */
+    private const val ICON_CACHE_BYTES = 16 * 1024 * 1024
 }
 
 /** Pinyin of Chinese characters for app and widget search, from the system's transliterator (Android 10+). */

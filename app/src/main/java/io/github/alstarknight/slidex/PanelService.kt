@@ -1,5 +1,6 @@
 package io.github.alstarknight.slidex
 
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -13,6 +14,7 @@ import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.drawable.Icon
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
@@ -20,11 +22,13 @@ import android.view.View
 import android.view.WindowManager
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /** Foreground service that keeps the edge handle or the floating icon on screen and opens the panel from it. */
@@ -36,6 +40,9 @@ class PanelService : Service(), SharedPreferences.OnSharedPreferenceChangeListen
     private var handle: EdgeHandleView? = null
     private var ball: FloatingBall? = null
     private var panel: PanelWindow? = null
+
+    /** A panel being built out of sight, see [warmUp]. */
+    private var warmUp: PanelWindow? = null
     private val scope = MainScope()
 
     /** Where the edge handle is being dragged to: its side and top, saved when it is let go. */
@@ -59,6 +66,7 @@ class PanelService : Service(), SharedPreferences.OnSharedPreferenceChangeListen
         prefs.prefs.registerOnSharedPreferenceChangeListener(this)
         scope.launch { ActionAccessibilityService.foregroundPackage.collect { updateTriggerVisibility() } }
         scope.launch { ActionAccessibilityService.keyboardTop.collect { updateKeyboard() } }
+        scope.launch { warmUp() }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -98,6 +106,7 @@ class PanelService : Service(), SharedPreferences.OnSharedPreferenceChangeListen
     override fun onDestroy() {
         scope.cancel()
         prefs.prefs.unregisterOnSharedPreferenceChangeListener(this)
+        warmUp?.remove()
         panel?.remove()
         removeTrigger()
         launcher.release()
@@ -183,6 +192,7 @@ class PanelService : Service(), SharedPreferences.OnSharedPreferenceChangeListen
         if (handle == null && ball == null) return
         val millis = prefs.tempHideMinutes * 60_000L
         hiddenUntil = System.currentTimeMillis() + millis
+        warmUp?.remove()
         panel?.remove()
         removeTrigger()
         showAgainJob?.cancel()
@@ -304,8 +314,37 @@ class PanelService : Service(), SharedPreferences.OnSharedPreferenceChangeListen
      */
     private fun openPanel(side: Side, page: Int? = null, heldAt: Float? = null) {
         if (panel != null || (handle == null && ball == null)) return
+        val start = SystemClock.uptimeMillis()
+        warmUp?.remove()
+        panel = panelWindow(side, page) { OpenTimes.add(SystemClock.uptimeMillis() - start) }.also { it.show(heldAt) }
+        updateTriggerVisibility()
+    }
+
+    /**
+     * Builds the panel once out of sight a little after the start, and throws it away. The first panel takes several
+     * times as long as the later ones, as the code for it, the config, the icons and the app lists are all loaded with
+     * it; this way they are there before the user opens it.
+     */
+    private suspend fun warmUp() {
+        // Building the panel holds up the main thread for a moment, so not while SlideX's own screens are in use.
+        do delay(WARM_UP_DELAY_MS) while (ownScreenInFront())
+        withContext(Dispatchers.IO) { ConfigStore.get(this@PanelService) }
+        if (panel != null || (handle == null && ball == null)) return
+        warmUp = panelWindow(prefs.side, page = null, onShown = {}).also { it.show(invisible = true) }
+        // Time for the cards to load what they show; it is kept for the panels to come.
+        delay(WARM_UP_MS)
+        warmUp?.remove()
+    }
+
+    private fun ownScreenInFront(): Boolean {
+        val state = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(state)
+        return state.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+    }
+
+    private fun panelWindow(side: Side, page: Int?, onShown: () -> Unit): PanelWindow {
         val store = ConfigStore.get(this)
-        panel = PanelWindow(
+        return PanelWindow(
             context = this,
             windowManager = windowManager,
             side = side,
@@ -319,12 +358,13 @@ class PanelService : Service(), SharedPreferences.OnSharedPreferenceChangeListen
             onOpenSettings = {
                 startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             },
+            onShown = onShown,
             onClosed = {
+                warmUp = null
                 panel = null
                 updateTriggerVisibility()
             },
-        ).also { it.show(heldAt) }
-        updateTriggerVisibility()
+        )
     }
 
     private fun buildNotification(): Notification {
@@ -375,6 +415,8 @@ class PanelService : Service(), SharedPreferences.OnSharedPreferenceChangeListen
         private const val ACTION_HIDE = "io.github.alstarknight.slidex.HIDE_FOR_A_WHILE"
         private const val ACTION_SHOW = "io.github.alstarknight.slidex.SHOW_AGAIN"
         private const val EXTRA_PAGE = "page"
+        private const val WARM_UP_DELAY_MS = 3000L
+        private const val WARM_UP_MS = 1000L
 
         fun start(context: Context) {
             val intent = Intent(context, PanelService::class.java)

@@ -63,6 +63,22 @@ android {
         compose = true
         buildConfig = true
     }
+
+    testOptions {
+        unitTests {
+            // The UI tests run the app itself on Robolectric, with its resources and manifest.
+            isIncludeAndroidResources = true
+            all {
+                // Robolectric downloads Android from Maven Central, which often refuses cloud machines (HTTP 429);
+                // this is Google's mirror of it.
+                it.systemProperty(
+                    "robolectric.dependency.repo.url",
+                    "https://maven-central.storage-download.googleapis.com/maven2",
+                )
+                it.maxHeapSize = "2g"
+            }
+        }
+    }
 }
 
 kotlin {
@@ -85,4 +101,8 @@ dependencies {
     implementation(libs.shizuku.provider)
 
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.androidx.espresso.idling.resource)
 }

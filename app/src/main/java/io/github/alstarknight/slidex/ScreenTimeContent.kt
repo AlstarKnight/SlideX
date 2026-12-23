@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -20,8 +18,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /**
  * Today's time on screen: the total, then the apps used longest, each with a bar against the longest; a tap opens
@@ -39,10 +35,7 @@ fun ScreenTimeContent(onLaunch: (Item) -> Unit, onClose: () -> Unit) {
         }
         return
     }
-    val screenTime by produceState<ScreenTime?>(null) {
-        value = withContext(Dispatchers.IO) { UsageApps.loadToday(context, SCREEN_TIME_APPS) }
-    }
-    val today = screenTime ?: return
+    val today = rememberLoaded("screen time") { UsageApps.loadToday(context, SCREEN_TIME_APPS) } ?: return
     val hintColor = MaterialTheme.colorScheme.onSurfaceVariant
     if (today.apps.isEmpty()) {
         Text(
