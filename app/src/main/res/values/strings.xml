@@ -150,7 +150,7 @@
     <string name="section_theme">主题</string>
     <string name="setting_accent">配色</string>
     <string name="accent_hint">配色用在打开的开关、进度条、标题、触发条和悬浮图标上。颜色写法和 Minipad Next 的颜色库一样，两边可以互相复制粘贴。</string>
-    <string name="accent_group_system">系统</string>
+    <string name="accent_group_solid">纯色</string>
     <string name="accent_wallpaper">跟随壁纸</string>
     <string name="accent_group_gradient">渐变</string>
     <string name="accent_group_rainbow">彩虹</string>
@@ -249,7 +249,6 @@
     <string name="text_centered">居中</string>
     <string name="text_card_background">显示卡片底色</string>
     <string name="text_color">文字颜色</string>
-    <string name="text_color_theme">跟随主题</string>
     <string name="card_width">宽度</string>
     <string name="card_width_full">整行</string>
     <string name="card_width_half">半宽</string>
@@ -278,7 +277,7 @@
     <string name="new_grid_card_title">新卡片</string>
 
     <string name="card_drag">按住拖动排序</string>
-    <string name="page_edit_hint">点一下卡片就能单独编辑它，宽度、圆角、颜色等都在里面；按住 ≡ 可拖动卡片。编辑时每张卡片都先占满一行。添加卡片、页面和页面外观在最下面。</string>
+    <string name="page_edit_hint">长按图标可拖动换位置，按住 ≡ 可拖动卡片。点一下卡片就能单独编辑它，宽度、圆角、颜色等都在里面；编辑时每张卡片都先占满一行。添加卡片、页面和页面外观在最下面。</string>
     <string name="card_edit">编辑这张卡片</string>
     <string name="edit_drag_hint">点图标可改名称，长按图标可拖动换位置；按住卡片右上角的 ≡ 可拖动卡片</string>
     <string name="card_rename">重命名</string>

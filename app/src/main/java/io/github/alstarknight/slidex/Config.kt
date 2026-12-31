@@ -99,7 +99,7 @@ sealed interface Card {
 data class CardStyle(
     val width: CardWidth = CardWidth.FULL,
     val cornerRadiusDp: Int? = null,
-    /** Color of the card as `#RRGGBB`. */
+    /** Color of the card. This and the other colors are from the color library, as [Accent] writes them. */
     val color: String? = null,
     /** Space between the card's edges and its content in dp, across; up and down it is two thirds of that. */
     val paddingDp: Int? = null,
@@ -186,7 +186,7 @@ data class TextCard(
     val bold: Boolean = false,
     val italic: Boolean = false,
     val centered: Boolean = false,
-    /** Text color as `#RRGGBB`, or null for the theme's text color. */
+    /** Color of the text from the color library, as [Accent] writes it, or null for the theme's text color. */
     val color: String? = null,
     /** Whether the text sits on a card like the others, or straight on the page. */
     val cardBackground: Boolean = false,

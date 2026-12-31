@@ -193,6 +193,33 @@ class PanelEditTest : UiTest() {
     }
 
     @Test
+    fun whileAPageIsEditedItsIconsAreDraggedAndATapEditsTheirCard() {
+        val lock = ActionItem("锁", Action.LOCK_SCREEN)
+        val shot = ActionItem("截", Action.SCREENSHOT)
+        showCards(GridCard("a", "常用", listOf(lock, shot)))
+        openPanel()
+        tap(R.string.edit_start)
+        fun icon(label: String) = compose.onNodeWithText(label, useUnmergedTree = true)
+        val step = icon("截").getUnclippedBoundsInRoot().left - icon("锁").getUnclippedBoundsInRoot().left
+        icon("锁").performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            repeat(10) { moveBy(Offset(step.toPx() / 10, 0f)) }
+            up()
+        }
+        waitForIdle()
+        assertEquals(listOf(shot, lock), items())
+        icon("锁").performTouchInput { longClick() }
+        waitForIdle()
+        compose.onNodeWithText(text(R.string.card_look)).assertDoesNotExist()
+
+        icon("锁").performClick()
+        waitForIdle()
+        compose.onNodeWithText(text(R.string.card_look)).assertIsDisplayed()
+        assertEquals(listOf(shot, lock), items())
+    }
+
+    @Test
     fun pagesAreAddedMovedAndDeleted() {
         fun cardCounts() = store.config.value.pages.map { it.cards.size }
         showCards(GridCard("a", "常用"))

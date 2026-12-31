@@ -51,6 +51,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -79,7 +80,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -105,7 +105,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
-import androidx.core.graphics.toColorInt
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -164,15 +163,21 @@ fun PanelContent(
                         // Room for the header, which stays in place above the pages.
                         Spacer(Modifier.height(HEADER_HEIGHT))
                         if (editingPage) {
-                            Text(
-                                stringResource(R.string.page_edit_hint),
-                                Modifier.padding(horizontal = 16.dp),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            OnColor(LocalPageColor.current) {
+                                Text(
+                                    stringResource(R.string.page_edit_hint),
+                                    Modifier.padding(horizontal = 16.dp),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                         val listState = rememberLazyListState()
                         val drag = remember(listState) { CardDrag(listState) }
+                        val edges = remember(listState) { EdgeScroll(listState) }
+                        if (drag.cardId != null) {
+                            LaunchedEffect(drag) { edges.whileDragging(drag::canScroll) { drag.settle() } }
+                        }
                         val cardIds by rememberUpdatedState(page.cards.map { it.id })
                         val shownCards = if (drag.cardId == null) {
                             page.cards
@@ -184,20 +189,23 @@ fun PanelContent(
                         val stacked = editingPage || page.cards.any { it.id == editingCard }
                         val rows = if (stacked) shownCards.map { listOf(it) } else cardRows(shownCards)
                         LazyColumn(
-                            Modifier.fillMaxSize(),
+                            Modifier
+                                .fillMaxSize()
+                                .then(edges.watchFinger),
                             state = listState,
                             contentPadding = PaddingValues(appearance.panelPaddingDp.dp),
                             verticalArrangement = Arrangement.spacedBy(appearance.cardGapDp.dp),
                         ) {
                             items(rows, key = { it.first().id }) { row ->
-                                val dragged = row.singleOrNull()?.id?.takeIf { it == drag.cardId }
+                                val dragged = row.first().id == drag.cardId
+                                if (dragged) KeepItem()
                                 CardRow(
                                     widths = row.map { if (stacked) ROW_UNITS else it.style.width.units },
                                     gap = appearance.cardGapDp.dp,
-                                    modifier = if (dragged != null) {
+                                    modifier = if (dragged) {
                                         Modifier
                                             .zIndex(1f)
-                                            .graphicsLayer { translationY = drag.offsetOf(dragged) }
+                                            .then(drag.underFinger)
                                     } else {
                                         Modifier.animateItem()
                                     },
@@ -222,6 +230,7 @@ fun PanelContent(
                                             },
                                             editing = card.id == editingCard,
                                             pageEditing = editingPage,
+                                            edges = edges,
                                             switches = switches,
                                             onStartEditing = { editingCard = card.id },
                                             onDoneEditing = { editingCard = null },
@@ -233,6 +242,7 @@ fun PanelContent(
                                                 }
                                             },
                                             store = store,
+                                            onEditAccent = { editingAccent = it },
                                             onAddItem = { addingToCard = card.id },
                                             onRenameItem = { index -> renamingItem = card.id to index },
                                             onClose = onClose,
@@ -428,7 +438,12 @@ fun PanelDialog(onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @
 
 /** The title row above the pages, with the page number and the edit and settings buttons. */
 @Composable
-private fun PanelHeader(pageLabel: String?, editing: Boolean, onToggleEditing: () -> Unit, onOpenSettings: () -> Unit) {
+private fun PanelHeader(
+    pageLabel: String?,
+    editing: Boolean,
+    onToggleEditing: () -> Unit,
+    onOpenSettings: () -> Unit,
+) = OnColor(LocalPageColor.current) {
     val extras = LocalThemeExtras.current
     Row(
         Modifier
@@ -468,14 +483,15 @@ private val HEADER_HEIGHT = 56.dp
 /** The page's color (the theme's, or the one set in the settings) or picture, as see-through as the page is set. */
 @Composable
 private fun PageBackground(style: PageStyle) {
-    val color = LocalAppearance.current.backgroundColor?.let(::appearanceColor) ?: MaterialTheme.colorScheme.surfaceContainer
+    val color = libraryBrush(LocalAppearance.current.backgroundColor)
+        ?: SolidColor(MaterialTheme.colorScheme.surfaceContainer)
     val picture = style.background?.let { rememberBackground(it) }
     val opacity = 1f - style.backgroundTransparency.coerceIn(TRANSPARENCY_RANGE) / 100f
     Canvas(Modifier.fillMaxSize()) { drawPageBackground(color, picture, style.backgroundFit, opacity) }
 }
 
 @Composable
-private fun EmptyPageHint() {
+private fun EmptyPageHint() = OnColor(LocalPageColor.current) {
     Text(
         stringResource(R.string.panel_empty_page),
         Modifier.padding(16.dp),
@@ -513,11 +529,13 @@ private fun PanelCard(
     editing: Boolean,
     /** Whether its page is being edited, which shows every card's title row with buttons to edit, delete and move. */
     pageEditing: Boolean,
+    edges: EdgeScroll,
     switches: Set<Action>,
     onStartEditing: () -> Unit,
     onDoneEditing: () -> Unit,
     onLaunch: (Item) -> Unit,
     store: ConfigStore,
+    onEditAccent: (AccentEdit) -> Unit,
     onAddItem: () -> Unit,
     onRenameItem: (index: Int) -> Unit,
     onClose: () -> Unit,
@@ -528,57 +546,51 @@ private fun PanelCard(
     val padding = appearance.cardPaddingDp
     // Outside edit mode a text card is only its text, straight on the page unless it asks for a card.
     if (card is TextCard && !editing && !pageEditing && !card.cardBackground) {
-        CardText(card, onStartEditing, Modifier.padding(horizontal = padding.dp))
+        OnColor(LocalPageColor.current) { CardText(card, onStartEditing, Modifier.padding(horizontal = padding.dp)) }
         return
     }
-    val ownColor = card.style.color?.let(::cardColor)
+    val ownColor = libraryColor(card.style.color)
     CompositionLocalProvider(LocalAppearance provides appearance) {
-        CardTheme(ownColor) {
+        OnColor(ownColor) {
             val colors = MaterialTheme.colorScheme
+            val shape = card.style.cornerRadiusDp?.let { RoundedCornerShape(it.coerceIn(CARD_RADIUS_RANGE).dp) }
+                ?: MaterialTheme.shapes.medium
+            val brush = remember(ownColor, colors) {
+                ownColor?.brush() ?: SolidColor(colors.surfaceContainerHighest)
+            }
             Card(
-                Modifier.fillMaxWidth(),
-                shape = card.style.cornerRadiusDp?.let { RoundedCornerShape(it.coerceIn(CARD_RADIUS_RANGE).dp) }
-                    ?: MaterialTheme.shapes.medium,
-                // The text color is given too: it cannot be worked out from a see-through card color.
-                colors = CardDefaults.cardColors(
-                    containerColor = (ownColor ?: colors.surfaceContainerHighest).copy(alpha = cardOpacity),
-                    contentColor = colors.onSurface,
-                ),
+                // The card's color is painted here, as it can be a gradient.
+                Modifier
+                    .fillMaxWidth()
+                    .background(brush, shape, cardOpacity),
+                shape = shape,
+                colors = CardDefaults.cardColors(containerColor = Color.Transparent, contentColor = colors.onSurface),
             ) {
                 Column(Modifier.padding(horizontal = padding.dp, vertical = (padding * 2 / 3).dp)) {
                     if (editing || pageEditing || card.showTitle) {
                         CardHeader(card, editing, pageEditing, dragHandle, onStartEditing, onDoneEditing, store)
                     }
-                    Box(Modifier.fillMaxWidth()) {
+                    // While only the page is edited, a tap on a card's content edits the card. The content is covered
+                    // for that, all but icons: they are dragged there.
+                    val tapEdits = pageEditing && !editing
+                    val editOnTap = Modifier.clickable(
+                        onClickLabel = stringResource(R.string.card_edit),
+                        onClick = onStartEditing,
+                    )
+                    Box(Modifier.fillMaxWidth().then(if (tapEdits && card is GridCard) editOnTap else Modifier)) {
                         Column {
                             CardBody(
-                                card, editing, switches, onStartEditing, onLaunch, store, onAddItem, onRenameItem,
-                                onClose,
+                                card, editing, pageEditing, edges, switches, onStartEditing, onLaunch, store, onAddItem,
+                                onRenameItem, onClose,
                             )
                         }
-                        // While only the page is edited, a tap on a card's content edits the card.
-                        if (pageEditing && !editing) {
-                            Box(
-                                Modifier
-                                    .matchParentSize()
-                                    .clickable(
-                                        onClickLabel = stringResource(R.string.card_edit),
-                                        onClick = onStartEditing,
-                                    ),
-                            )
-                        }
+                        if (tapEdits && card !is GridCard) Box(Modifier.matchParentSize().then(editOnTap))
                     }
-                    if (editing) CardStyleControls(card, store)
+                    if (editing) CardStyleControls(card, store, onEditAccent)
                 }
             }
         }
     }
-}
-
-/** The theme's light or dark colors, whichever read on a card's own [color]; the page's when it has none. */
-@Composable
-private fun CardTheme(color: Color?, content: @Composable () -> Unit) {
-    if (color == null) content() else AccentTheme(LocalThemeExtras.current.accent, color.luminance() < 0.5f, content)
 }
 
 /** What a card shows under its title. */
@@ -586,6 +598,8 @@ private fun CardTheme(color: Color?, content: @Composable () -> Unit) {
 private fun CardBody(
     card: Card,
     editing: Boolean,
+    pageEditing: Boolean,
+    edges: EdgeScroll,
     switches: Set<Action>,
     onStartEditing: () -> Unit,
     onLaunch: (Item) -> Unit,
@@ -605,11 +619,12 @@ private fun CardBody(
                 columns = card.columns,
                 editing = editing,
                 switches = switches,
-                onLaunch = onLaunch,
+                onLaunch = if (pageEditing) { _ -> onStartEditing() } else onLaunch,
                 onRemove = { index -> store.update { it.removeItem(card.id, index) } },
                 onAdd = onAddItem,
                 onMove = { from, to -> store.update { it.moveItem(card.id, from, to) } },
                 onEdit = onRenameItem,
+                edges = edges.takeIf { editing || pageEditing },
                 showLabels = card.showLabels,
                 rowGap = card.rowGapDp.dp,
                 columnGap = card.columnGapDp?.dp,
@@ -808,6 +823,7 @@ private fun SmallIconButton(icon: Painter, description: Int, onClick: () -> Unit
 private fun ItemGrid(
     items: List<Item>,
     columns: Int,
+    /** Whether the icons have buttons to remove them, and a cell after them adds more. */
     editing: Boolean,
     switches: Set<Action>,
     onLaunch: (Item) -> Unit,
@@ -816,12 +832,14 @@ private fun ItemGrid(
     onMove: (from: Int, to: Int) -> Unit = { _, _ -> },
     /** Called with an icon's index when it is tapped in edit mode. */
     onEdit: (Int) -> Unit = {},
+    /** Scrolls the page while an icon is dragged; null when the icons stay where they are. */
+    edges: EdgeScroll? = null,
     showLabels: Boolean = true,
     rowGap: Dp = DEFAULT_ROW_GAP.dp,
     /** Space between icons side by side, the icons filling the rest of their cells; null sizes them by [columns]. */
     columnGap: Dp? = null,
 ) {
-    // In edit mode an icon can be long-pressed and dragged: dragFrom is its index, dragOffset how far it has moved.
+    // With [edges] an icon can be long-pressed and dragged: dragFrom is its index, dragOffset how far it has moved.
     var dragFrom by remember { mutableStateOf<Int?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
     var gridSize by remember { mutableStateOf(IntSize.Zero) }
@@ -855,7 +873,7 @@ private fun ItemGrid(
     val cells = order + if (editing) listOf(-1) else emptyList()
     // Each cell takes half the gap above and below its icon, so rows stay equally tall for dragging.
     val cellPadding = rowGap / 2
-    val dragModifier = if (!editing) Modifier else Modifier.pointerInput(columns) {
+    val dragModifier = if (edges == null) Modifier else Modifier.pointerInput(columns, editing) {
         detectDragGesturesAfterLongPress(
             onDragStart = { position ->
                 val index = (position.y / cellHeight()).toInt() * columns + (position.x / cellWidth()).toInt()
@@ -880,6 +898,17 @@ private fun ItemGrid(
                 }
             },
         )
+    }
+    if (edges != null && from != null) {
+        LaunchedEffect(edges) {
+            // The page moves away under the icon, on to rows that were off the screen.
+            edges.whileDragging(
+                canScroll = { down ->
+                    val y = cellAt(from).y + dragOffset.y
+                    if (down) y < gridSize.height - cellHeight() else y > 0
+                },
+            ) { scrolled -> dragOffset += Offset(0f, scrolled) }
+        }
     }
     BoxWithConstraints {
         val iconSize = gridIconSize(maxWidth / columns, columns, columnGap, LocalAppearance.current.iconSizeDp?.dp)
@@ -909,9 +938,10 @@ private fun ItemGrid(
                                 verticalPadding = cellPadding,
                                 onClick = {
                                     when {
-                                        !editing -> onLaunch(item)
                                         // Letting go of an icon picked up to drag is not a tap on it.
-                                        dragFrom == null -> onEdit(index)
+                                        dragFrom != null -> {}
+                                        editing -> onEdit(index)
+                                        else -> onLaunch(item)
                                     }
                                 },
                                 onRemove = { onRemove(index) },
@@ -1071,14 +1101,15 @@ private fun BadgeIcon(item: Item, size: Dp, switchedOn: Boolean?) {
     val colors = MaterialTheme.colorScheme
     val extras = LocalThemeExtras.current
     val appearance = LocalAppearance.current
-    // A color set in the settings, with text that reads on it.
-    fun custom(hex: String): Pair<Brush, Color> = appearanceColor(hex).let { SolidColor(it) to contentColorOn(it) }
+    // A color set for the card or in the settings, with a symbol that reads on it.
+    @Composable
+    fun custom(value: String?): Pair<Brush, Color>? =
+        libraryColor(value)?.let { color -> remember(color) { color.brush() to contentColorOn(color) } }
     val (background, content) = when (switchedOn) {
         null -> SolidColor(colors.primaryContainer) to colors.onPrimaryContainer
         // A switch that is on shows the page's color, gradient and all.
-        true -> appearance.switchOnColor?.let(::custom) ?: (extras.accentBrush to extras.onAccent)
-        false -> appearance.switchOffColor?.let(::custom)
-            ?: (SolidColor(colors.surfaceVariant) to colors.onSurfaceVariant)
+        true -> custom(appearance.switchOnColor) ?: (extras.accentBrush to extras.onAccent)
+        false -> custom(appearance.switchOffColor) ?: (SolidColor(colors.surfaceVariant) to colors.onSurfaceVariant)
     }
     Box(
         Modifier
@@ -1121,7 +1152,10 @@ private fun NoteField(card: NoteCard, store: ConfigStore) {
 /** A fixed height, or the content's own height for [AUTO_HEIGHT]. */
 private fun Modifier.cardHeight(heightDp: Int) = if (heightDp == AUTO_HEIGHT) this else height(heightDp.dp)
 
-/** A text card's text, in the card's size, style and color; a long press on it starts edit mode. */
+/**
+ * A text card's text, in the card's size, style and color, or else the color of the text around it; a long press on it
+ * starts edit mode.
+ */
 @Composable
 private fun CardText(card: TextCard, onStartEditing: () -> Unit, modifier: Modifier = Modifier) {
     val empty = card.text.isEmpty()
@@ -1130,15 +1164,20 @@ private fun CardText(card: TextCard, onStartEditing: () -> Unit, modifier: Modif
             .fillMaxWidth()
             .cardHeight(card.heightDp)
             .pointerInput(Unit) { detectTapGestures(onLongPress = { onStartEditing() }) },
-        contentAlignment = Alignment.CenterStart,
+        contentAlignment = if (card.centered && !empty) Alignment.Center else Alignment.CenterStart,
     ) {
-        Text(
-            if (empty) stringResource(R.string.text_card_empty) else card.text,
-            Modifier.fillMaxWidth(),
-            color = if (empty) MaterialTheme.colorScheme.onSurfaceVariant else textColor(card),
-            overflow = TextOverflow.Ellipsis,
-            style = if (empty) MaterialTheme.typography.bodyMedium else cardTextStyle(card),
-        )
+        if (empty) {
+            Text(
+                stringResource(R.string.text_card_empty),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        } else {
+            // Only as wide as it is, so that a gradient runs over the text and not over the empty space beside it.
+            val brush = libraryBrush(card.color) ?: SolidColor(LocalContentColor.current)
+            Text(card.text, overflow = TextOverflow.Ellipsis, style = cardTextStyle(card).copy(brush = brush))
+        }
     }
 }
 
@@ -1173,19 +1212,6 @@ private fun cardTextStyle(card: TextCard) = MaterialTheme.typography.bodyLarge.c
     fontStyle = if (card.italic) FontStyle.Italic else FontStyle.Normal,
     textAlign = if (card.centered) TextAlign.Center else TextAlign.Start,
 )
-
-/** The card's own text color, or the theme's when it has none or it is not a color. */
-@Composable
-private fun textColor(card: TextCard): Color {
-    val own = card.color?.let {
-        try {
-            Color(it.toColorInt())
-        } catch (e: IllegalArgumentException) {
-            null
-        }
-    }
-    return own ?: MaterialTheme.colorScheme.onSurface
-}
 
 /**
  * A sentence from hitokoto.cn and where it is from. It starts with the last one fetched while the app runs and asks
@@ -1254,7 +1280,7 @@ private fun PageEditor(
     onAddPage: () -> Unit,
     onDeletePage: () -> Unit,
     onMovePage: (Int) -> Unit,
-) {
+) = OnColor(LocalPageColor.current) {
     val gridTitle = stringResource(R.string.new_grid_card_title)
     val noteTitle = stringResource(R.string.default_card_note)
     val textTitle = stringResource(R.string.default_card_text)
