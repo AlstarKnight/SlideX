@@ -2,6 +2,7 @@ package io.github.alstarknight.slidex
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.SharedPreferences
 import android.os.Build
 import android.widget.Toast
 import androidx.annotation.StringRes
@@ -20,6 +21,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -31,6 +35,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +46,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,11 +56,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.math.max
@@ -62,6 +71,18 @@ import kotlin.math.roundToInt
 
 /** A group of the color library: its title and its colors. */
 private class AccentGroup(val title: Int, val colors: List<LibraryColor>)
+
+/** The color library as a picker shows it: its groups, the last being the user's own, and what is done with those. */
+private class AccentChoices(
+    val groups: List<AccentGroup>,
+    /** The picked color as the groups have it. */
+    val picked: String?,
+    /** Makes a new color, starting from the picked one; null when there is no room for more. */
+    val onAdd: (() -> Unit)?,
+    /** The picked color if the user made it, which can be changed. */
+    val own: CustomColor?,
+    val onEditOwn: (CustomColor) -> Unit,
+)
 
 /**
  * One of the user's colors being made or changed in an [AccentEditor]. The editor is shown apart from the
@@ -77,37 +98,101 @@ class AccentEdit(
 )
 
 /**
- * The color library to pick from, one row of named swatches per group: the wallpaper's color, gradients, rainbows,
- * material colors and the user's own. "＋" makes a new color, starting from the one picked; a color of the user's
- * own can be edited or deleted once it is picked. [onEdit] is to show an [AccentEditor] for either.
+ * The color library to pick from, one row of named swatches per group: single colors, the wallpaper's first, gradients,
+ * rainbows, material colors and the user's own. "＋" makes a new color, starting from the one picked; a color of the
+ * user's own can be edited or deleted once it is picked. [onEdit] is to show an [AccentEditor] for either.
  */
 @Composable
 fun AccentPicker(selected: String?, onEdit: (AccentEdit) -> Unit, onSelect: (String) -> Unit) {
+    val choices = accentChoices(selected, onEdit, onSelect)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        choices.groups.forEach { group ->
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    stringResource(group.title),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                AccentRow(choices, group, onSelect)
+            }
+        }
+        EditOwnButton(choices)
+    }
+}
+
+/**
+ * The same color library for one thing that may have a color of its own, with less room: one group at a time, picked
+ * above its row. A chip before the colors, [followLabel], picks none. It keeps its own selection.
+ */
+@Composable
+fun ColorChoice(
+    title: String,
+    initial: String?,
+    onEdit: (AccentEdit) -> Unit,
+    @StringRes followLabel: Int = R.string.color_follow_theme,
+    onSelect: (String?) -> Unit,
+) {
+    var selected by remember { mutableStateOf(initial?.takeIf(ColorLibrary::isColor)) }
+    fun select(color: String?) {
+        selected = color
+        onSelect(color)
+    }
+    val choices = accentChoices(selected, onEdit, ::select)
+    val groups = choices.groups
+    var shown by remember {
+        val withPicked = groups.indexOfFirst { group -> group.colors.any { it.value == choices.picked } }
+        mutableIntStateOf(withPicked.coerceAtLeast(0))
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(title)
+        Row(Modifier.horizontalScroll(rememberScrollState())) {
+            groups.forEachIndexed { i, group -> GroupTab(stringResource(group.title), i == shown) { shown = i } }
+        }
+        // Every group starts at its own place.
+        key(shown) {
+            AccentRow(choices, groups[shown], ::select) {
+                FilterChip(
+                    selected = selected == null,
+                    onClick = { select(null) },
+                    label = { Text(stringResource(followLabel)) },
+                    border = filterChipBorder(selected == null),
+                )
+            }
+        }
+        if (shown == groups.lastIndex) EditOwnButton(choices)
+    }
+}
+
+/** The color library with [selected] picked, and the user's colors as they are saved now. */
+@Composable
+private fun accentChoices(
+    selected: String?,
+    onEdit: (AccentEdit) -> Unit,
+    onSelect: (String) -> Unit,
+): AccentChoices {
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
     val dark = LocalThemeExtras.current.dark
-    var custom by remember { mutableStateOf(prefs.customColors) }
-    val groups = listOf(
-        AccentGroup(
-            R.string.accent_group_system,
-            listOf(LibraryColor(stringResource(R.string.accent_wallpaper), ColorLibrary.WALLPAPER)),
-        ),
+    val custom = customColors(prefs)
+    // Earlier versions wrote colors in capitals.
+    val picked = selected?.let { Accent.parse(it)?.format() ?: it }
+    val wallpaper = LibraryColor(stringResource(R.string.accent_wallpaper), ColorLibrary.WALLPAPER)
+    val builtIn = listOf(
+        AccentGroup(R.string.accent_group_solid, listOf(wallpaper) + ColorLibrary.SOLIDS),
         AccentGroup(R.string.accent_group_gradient, ColorLibrary.GRADIENTS),
         AccentGroup(R.string.accent_group_rainbow, ColorLibrary.RAINBOWS),
         AccentGroup(R.string.accent_group_material, ColorLibrary.MATERIALS),
     )
-    val library = groups.flatMap { it.colors }
+    val library = builtIn.flatMap { it.colors }
     val own = custom.map { LibraryColor(it.name, it.value) }
     // A color in use that is in no group, such as one from an imported config, still shows.
-    val current = selected?.takeIf { value -> (library + own).none { it.value == value } }
+    val current = picked?.takeIf { value -> (library + own).none { it.value == value } }
         ?.let { LibraryColor(stringResource(R.string.accent_current), it) }
-    val mine = own + listOfNotNull(current)
     val defaultName = stringResource(R.string.accent_default_name, custom.size + 1)
 
     // Changes the colors as they are saved now, as the settings and the panel may both have a picker open.
     fun change(transform: (List<CustomColor>) -> List<CustomColor>) {
         prefs.customColors = transform(prefs.customColors)
-        custom = prefs.customColors
     }
 
     fun edit(start: CustomColor, isNew: Boolean) = onEdit(
@@ -115,8 +200,8 @@ fun AccentPicker(selected: String?, onEdit: (AccentEdit) -> Unit, onSelect: (Str
             start = start,
             isNew = isNew,
             sameAs = { value ->
-                val others = if (isNew) own else own.filter { it.value != start.value }
-                (library + others).firstOrNull { it.value == value }?.name
+                // A color being changed may stay as it is.
+                (library + own).firstOrNull { it.value == value && (isNew || value != start.value) }?.name
             },
             onSave = { color ->
                 change { colors -> if (isNew) colors + color else colors.map { if (it == start) color else it } }
@@ -126,39 +211,81 @@ fun AccentPicker(selected: String?, onEdit: (AccentEdit) -> Unit, onSelect: (Str
         ),
     )
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        groups.forEach { group -> AccentRow(stringResource(group.title), group.colors, selected, onSelect) }
-        AccentRow(stringResource(R.string.accent_group_mine), mine, selected, onSelect) {
-            if (custom.size < MAX_CUSTOM_COLORS) {
-                AddSwatch {
-                    val start = resolveAccent(context, selected ?: ColorLibrary.DEFAULT, dark).format()
-                    edit(CustomColor(defaultName, start), isNew = true)
+    return AccentChoices(
+        groups = builtIn + AccentGroup(R.string.accent_group_mine, own + listOfNotNull(current)),
+        picked = picked,
+        onAdd = {
+            val start = resolveAccent(context, selected ?: ColorLibrary.DEFAULT, dark).format()
+            edit(CustomColor(defaultName, start), isNew = true)
+        }.takeIf { custom.size < MAX_CUSTOM_COLORS },
+        own = custom.firstOrNull { it.value == picked },
+        onEditOwn = { edit(it, isNew = false) },
+    )
+}
+
+/** The colors the user made, also as another picker changes them. */
+@Composable
+private fun customColors(prefs: Prefs): List<CustomColor> {
+    var colors by remember { mutableStateOf(prefs.customColors) }
+    DisposableEffect(prefs) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == Prefs.KEY_CUSTOM_COLORS) colors = prefs.customColors
+        }
+        prefs.prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    return colors
+}
+
+/** The name of a group of colors, underlined while that is the one shown. */
+@Composable
+private fun GroupTab(title: String, chosen: Boolean, onClick: () -> Unit) {
+    val color = if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Text(
+        title,
+        Modifier
+            .selectable(selected = chosen, role = Role.Tab, onClick = onClick)
+            .padding(end = 20.dp)
+            .drawBehind {
+                if (chosen) {
+                    val y = size.height - 2.dp.toPx()
+                    drawLine(color, Offset(0f, y), Offset(size.width, y), strokeWidth = 2.dp.toPx())
                 }
             }
-        }
-        custom.firstOrNull { it.value == selected }?.let { color ->
-            TextButton(onClick = { edit(color, isNew = false) }) {
-                Text(stringResource(R.string.accent_edit, color.name))
-            }
-        }
+            .padding(vertical = 8.dp),
+        style = MaterialTheme.typography.labelLarge,
+        color = color,
+    )
+}
+
+/** The swatches of [group] after [leading], from the picked one on if it is far down the row. */
+@Composable
+private fun AccentRow(
+    choices: AccentChoices,
+    group: AccentGroup,
+    onSelect: (String) -> Unit,
+    leading: (@Composable () -> Unit)? = null,
+) {
+    val picked = group.colors.indexOfFirst { it.value == choices.picked }
+    LazyRow(
+        state = rememberLazyListState(if (picked < FIRST_SWATCHES) 0 else picked),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (leading != null) item { leading() }
+        items(group.colors) { color -> AccentSwatch(color, color.value == choices.picked) { onSelect(color.value) } }
+        if (group === choices.groups.last() && choices.onAdd != null) item { AddSwatch(choices.onAdd) }
     }
 }
 
+/** So many swatches are on the screen at the start of a row. */
+private const val FIRST_SWATCHES = 4
+
+/** Edits or deletes the picked color, when it is one the user made. */
 @Composable
-private fun AccentRow(
-    title: String,
-    colors: List<LibraryColor>,
-    selected: String?,
-    onSelect: (String) -> Unit,
-    trailing: @Composable () -> Unit = {},
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            colors.forEach { color -> AccentSwatch(color, color.value == selected) { onSelect(color.value) } }
-            trailing()
-        }
-    }
+private fun EditOwnButton(choices: AccentChoices) {
+    val own = choices.own ?: return
+    TextButton(onClick = { choices.onEditOwn(own) }) { Text(stringResource(R.string.accent_edit, own.name)) }
 }
 
 /** A round swatch of [color] over its name; the picked one has a ring. */
@@ -166,7 +293,10 @@ private fun AccentRow(
 private fun AccentSwatch(color: LibraryColor, chosen: Boolean, onClick: () -> Unit) {
     val context = LocalContext.current
     val dark = LocalThemeExtras.current.dark
-    val brush = remember(color.value, dark) { resolveAccent(context, color.value, dark).brush() }
+    val accent = remember(color.value, dark) { resolveAccent(context, color.value, dark) }
+    val brush = remember(accent) { accent.brush() }
+    // White would not show on a white card.
+    val edge = if (accent.isGradient) Color.Transparent else MaterialTheme.colorScheme.outlineVariant
     Column(
         Modifier
             .width(SWATCH_CELL)
@@ -188,7 +318,8 @@ private fun AccentSwatch(color: LibraryColor, chosen: Boolean, onClick: () -> Un
                     },
                 )
                 .clip(CircleShape)
-                .background(brush),
+                .background(brush)
+                .border(1.dp, edge, CircleShape),
         )
         Text(color.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }

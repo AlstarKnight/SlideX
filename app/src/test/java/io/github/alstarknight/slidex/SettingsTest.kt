@@ -4,10 +4,12 @@ import android.provider.Settings
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -88,7 +90,7 @@ class SettingsTest : UiTest() {
     fun aColorIsMadeAndUsed() {
         openPage(R.string.page_theme)
         tap(R.string.accent_custom)
-        tap(R.string.accent_kind_solid)
+        compose.onNode(hasText(text(R.string.accent_kind_solid)) and hasAnyAncestor(isDialog())).performClick()
         compose.onNode(hasSetTextAction() and hasText(text(R.string.accent_name))).performTextReplacement("夜空")
         tap(R.string.done)
         assertEquals("夜空", prefs.customColors.single().name)

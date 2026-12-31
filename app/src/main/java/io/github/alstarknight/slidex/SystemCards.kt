@@ -33,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -112,10 +113,10 @@ private fun BatteryInfo(style: CardStyle) {
     }
     AccentBar(
         progress = percent / 100f,
-        color = if (percent <= LOW_BATTERY_PERCENT) {
-            style.batteryLowColor?.let(::cardColor) ?: MaterialTheme.colorScheme.error
+        brush = if (percent <= LOW_BATTERY_PERCENT) {
+            libraryBrush(style.batteryLowColor) ?: SolidColor(MaterialTheme.colorScheme.error)
         } else {
-            style.batteryColor?.let(::cardColor)
+            libraryBrush(style.batteryColor)
         },
     )
     Text(

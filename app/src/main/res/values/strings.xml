@@ -150,7 +150,7 @@
     <string name="section_theme">主题</string>
     <string name="setting_accent">配色</string>
     <string name="accent_hint">配色用在打开的开关、进度条、标题、触发条和悬浮图标上。颜色写法和 Minipad Next 的颜色库一样，两边可以互相复制粘贴。</string>
-    <string name="accent_group_system">系统</string>
+    <string name="accent_group_solid">纯色</string>
     <string name="accent_wallpaper">跟随壁纸</string>
     <string name="accent_group_gradient">渐变</string>
     <string name="accent_group_rainbow">彩虹</string>
@@ -249,7 +249,6 @@
     <string name="text_centered">居中</string>
     <string name="text_card_background">显示卡片底色</string>
     <string name="text_color">文字颜色</string>
-    <string name="text_color_theme">跟随主题</string>
     <string name="card_width">宽度</string>
     <string name="card_width_full">整行</string>
     <string name="card_width_half">半宽</string>

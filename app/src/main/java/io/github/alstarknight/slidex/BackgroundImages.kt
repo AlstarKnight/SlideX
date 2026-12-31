@@ -11,7 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -177,7 +177,7 @@ fun rememberPictureLook(name: String): PictureLook? {
 }
 
 /** Fills the area with a page's [color], or with its [picture] laid out by [fit], [opacity] times as opaque. */
-fun DrawScope.drawPageBackground(color: Color, picture: ImageBitmap?, fit: BackgroundFit, opacity: Float) {
+fun DrawScope.drawPageBackground(color: Brush, picture: ImageBitmap?, fit: BackgroundFit, opacity: Float) {
     val area = IntSize(size.width.roundToInt(), size.height.roundToInt())
     if (picture == null) {
         drawRect(color, alpha = opacity)

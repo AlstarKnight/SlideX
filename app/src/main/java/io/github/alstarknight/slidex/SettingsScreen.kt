@@ -22,7 +22,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,7 +36,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -77,7 +75,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
@@ -509,16 +506,16 @@ private fun FloatingBallSettings(prefs: Prefs, accessibilityEnabled: Boolean) {
 
 @Composable
 private fun ThemeSettings(prefs: Prefs) {
+    var editingAccent by remember { mutableStateOf<AccentEdit?>(null) }
+    editingAccent?.let { edit -> AccentEditor(edit, inPanel = false) { editingAccent = null } }
     SectionTitle(stringResource(R.string.section_theme))
     Section {
         var accent by remember { mutableStateOf(prefs.accent) }
-        var editingAccent by remember { mutableStateOf<AccentEdit?>(null) }
         Text(stringResource(R.string.setting_accent))
         AccentPicker(accent, onEdit = { editingAccent = it }) {
             accent = it
             prefs.accent = it
         }
-        editingAccent?.let { edit -> AccentEditor(edit, inPanel = false) { editingAccent = null } }
         Hint(stringResource(R.string.accent_hint))
         var fromPicture by remember { mutableStateOf(prefs.appearance.accentFromPicture) }
         SwitchRow(stringResource(R.string.setting_accent_from_picture), fromPicture) { on ->
@@ -569,12 +566,12 @@ private fun ThemeSettings(prefs: Prefs) {
         Hint(stringResource(R.string.scrim_hint))
     }
     SectionTitle(stringResource(R.string.section_details))
-    Section { AppearanceSettings(prefs) }
+    Section { AppearanceSettings(prefs) { editingAccent = it } }
 }
 
 /** Sizes and colors of cards and icons on top of the theme, with a button that puts them all back. */
 @Composable
-private fun AppearanceSettings(prefs: Prefs) {
+private fun AppearanceSettings(prefs: Prefs, onEditAccent: (AccentEdit) -> Unit) {
     var resets by remember { mutableIntStateOf(0) }
     fun change(transform: (Appearance) -> Appearance) {
         prefs.appearance = transform(prefs.appearance)
@@ -606,14 +603,14 @@ private fun AppearanceSettings(prefs: Prefs) {
         SliderRow(stringResource(R.string.setting_label_size), "sp", start.labelSizeSp, LABEL_SIZE_RANGE) { value ->
             change { it.copy(labelSizeSp = value) }
         }
-        ColorChoice(stringResource(R.string.setting_background_color), start.backgroundColor) { color ->
+        ColorChoice(stringResource(R.string.setting_background_color), start.backgroundColor, onEditAccent) { color ->
             change { it.copy(backgroundColor = color) }
         }
         Hint(stringResource(R.string.background_color_hint))
-        ColorChoice(stringResource(R.string.setting_switch_on_color), start.switchOnColor) { color ->
+        ColorChoice(stringResource(R.string.setting_switch_on_color), start.switchOnColor, onEditAccent) { color ->
             change { it.copy(switchOnColor = color) }
         }
-        ColorChoice(stringResource(R.string.setting_switch_off_color), start.switchOffColor) { color ->
+        ColorChoice(stringResource(R.string.setting_switch_off_color), start.switchOffColor, onEditAccent) { color ->
             change { it.copy(switchOffColor = color) }
         }
     }
@@ -630,62 +627,6 @@ private fun AppearanceSettings(prefs: Prefs) {
         Text(stringResource(R.string.appearance_reset))
     }
 }
-
-/**
- * A title over one swatch per color to pick, after a chip, [followLabel], that picks none; it keeps its own
- * selection.
- */
-@Composable
-fun ColorChoice(
-    title: String,
-    initial: String?,
-    @StringRes followLabel: Int = R.string.color_follow_theme,
-    swatches: List<String> = SWATCHES,
-    onSelect: (String?) -> Unit,
-) {
-    var selected by remember { mutableStateOf(initial) }
-    fun select(color: String?) {
-        selected = color
-        onSelect(color)
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title)
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            FilterChip(
-                selected = selected == null,
-                onClick = { select(null) },
-                label = { Text(stringResource(followLabel)) },
-                border = filterChipBorder(selected == null),
-            )
-            swatches.forEach { color ->
-                val chosen = color == selected
-                Box(
-                    Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(appearanceColor(color))
-                        .border(
-                            if (chosen) 3.dp else 1.dp,
-                            if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                            CircleShape,
-                        )
-                        .clickable { select(color) },
-                )
-            }
-        }
-    }
-}
-
-/** Colors offered for the panel's background, cards and switches: light and dark neutrals, soft tints, strong colors. */
-val SWATCHES = listOf(
-    "#FFFFFF", "#F2F2F7", "#FFF8E7", "#E8F0FE", "#E6F4EA", "#FCE8F0",
-    "#1C1C1E", "#000000", "#0E1024", "#1F2A44",
-    "#3E63DD", "#5B47D6", "#34A853", "#F29900", "#E8453C", "#00A3BF",
-)
 
 @Composable
 private fun AdvancedSettings(prefs: Prefs, accessibilityEnabled: Boolean) {

@@ -1,17 +1,12 @@
 package io.github.alstarknight.slidex
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -23,19 +18,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.toColorInt
 
 /**
  * One card's own options, shown under it while it is edited in the panel: its width, its title, the names under its
- * icons and their spacing, its height, a text card's text style, and its own look.
+ * icons and their spacing, its height, a text card's text style, and its own look. [onEditAccent] opens the editor for
+ * a color of the user's over the panel.
  */
 @Composable
-fun CardStyleControls(card: Card, store: ConfigStore) {
+fun CardStyleControls(card: Card, store: ConfigStore, onEditAccent: (AccentEdit) -> Unit) {
     fun updateStyle(transform: (CardStyle) -> CardStyle) = store.update { it.setCardStyle(card.id, transform) }
     Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         HorizontalDivider()
@@ -105,9 +98,9 @@ fun CardStyleControls(card: Card, store: ConfigStore) {
                 valueText = { if (it == AUTO_HEIGHT) auto else "${it}dp" },
             ) { dp -> store.update { it.setCardHeight(card.id, dp) } }
         }
-        if (card is TextCard) TextStyleRows(card, store)
+        if (card is TextCard) TextStyleRows(card, store, onEditAccent)
         HorizontalDivider()
-        CardLookRows(card) { transform -> updateStyle(transform) }
+        CardLookRows(card, onEditAccent) { transform -> updateStyle(transform) }
     }
 }
 
@@ -116,7 +109,11 @@ fun CardStyleControls(card: Card, store: ConfigStore) {
  * option's "default" follows the look all cards share, set in the settings.
  */
 @Composable
-private fun CardLookRows(card: Card, update: ((CardStyle) -> CardStyle) -> Unit) {
+private fun CardLookRows(
+    card: Card,
+    onEditAccent: (AccentEdit) -> Unit,
+    update: ((CardStyle) -> CardStyle) -> Unit,
+) {
     val style = card.style
     val default = R.string.style_default
     Text(stringResource(R.string.card_look), style = MaterialTheme.typography.titleSmall)
@@ -137,7 +134,7 @@ private fun CardLookRows(card: Card, update: ((CardStyle) -> CardStyle) -> Unit)
         CARD_PADDING_RANGE,
     ) { value -> update { it.copy(paddingDp = value) } }
     if (onCard) {
-        ColorChoice(stringResource(R.string.card_color), style.color, followLabel = default) { color ->
+        ColorChoice(stringResource(R.string.card_color), style.color, onEditAccent, followLabel = default) { color ->
             update { it.copy(color = color) }
         }
     }
@@ -158,24 +155,24 @@ private fun CardLookRows(card: Card, update: ((CardStyle) -> CardStyle) -> Unit)
         ColorChoice(
             stringResource(R.string.setting_switch_on_color),
             style.switchOnColor,
+            onEditAccent,
             followLabel = default,
         ) { color -> update { it.copy(switchOnColor = color) } }
         ColorChoice(
             stringResource(R.string.setting_switch_off_color),
             style.switchOffColor,
+            onEditAccent,
             followLabel = default,
         ) { color -> update { it.copy(switchOffColor = color) } }
     }
     if (card is SystemCard && card.kind == SystemKind.BATTERY) {
-        // The strong colors first: the bar is thin.
-        val swatches = SWATCHES.reversed()
-        ColorChoice(stringResource(R.string.battery_color), style.batteryColor, swatches = swatches) { color ->
+        ColorChoice(stringResource(R.string.battery_color), style.batteryColor, onEditAccent) { color ->
             update { it.copy(batteryColor = color) }
         }
         ColorChoice(
             stringResource(R.string.battery_low_color, LOW_BATTERY_PERCENT),
             style.batteryLowColor,
-            swatches = swatches,
+            onEditAccent,
         ) { color -> update { it.copy(batteryLowColor = color) } }
     }
     Hint(stringResource(R.string.card_look_hint))
@@ -203,7 +200,7 @@ private const val GAP_STEP = 4
 private const val AUTO_COLUMN_GAP_STOP = -GAP_STEP
 
 @Composable
-private fun TextStyleRows(card: TextCard, store: ConfigStore) {
+private fun TextStyleRows(card: TextCard, store: ConfigStore, onEditAccent: (AccentEdit) -> Unit) {
     fun update(transform: (TextCard) -> TextCard) = store.update { it.updateTextCard(card.id, transform) }
     SliderRow(stringResource(R.string.text_size), "sp", card.textSize, TEXT_SIZE_RANGE) { size ->
         update { it.copy(textSize = size) }
@@ -231,38 +228,10 @@ private fun TextStyleRows(card: TextCard, store: ConfigStore) {
     SwitchRow(stringResource(R.string.text_card_background), card.cardBackground) { on ->
         update { it.copy(cardBackground = on) }
     }
-    Text(stringResource(R.string.text_color))
-    FilterChip(
-        selected = card.color == null,
-        onClick = { update { it.copy(color = null) } },
-        label = { Text(stringResource(R.string.text_color_theme)) },
-        border = filterChipBorder(card.color == null),
-    )
-    TEXT_COLORS.chunked(5).forEach { row ->
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            row.forEach { color ->
-                val chosen = color.equals(card.color, ignoreCase = true)
-                Box(
-                    Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(Color(color.toColorInt()))
-                        .border(
-                            if (chosen) 3.dp else 1.dp,
-                            if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                            CircleShape,
-                        )
-                        .clickable { update { it.copy(color = color) } },
-                )
-            }
-        }
+    ColorChoice(stringResource(R.string.text_color), card.color, onEditAccent) { color ->
+        update { it.copy(color = color) }
     }
 }
-
-private val TEXT_COLORS = listOf(
-    "#FFFFFF", "#9E9E9E", "#000000", "#F44336", "#FF9800",
-    "#FFEB3B", "#4CAF50", "#2196F3", "#9C27B0", "#E91E63",
-)
 
 /**
  * The look of the panel page at [pageIndex], edited on the page itself, after the original app's page settings: its

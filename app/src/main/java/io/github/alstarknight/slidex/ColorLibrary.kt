@@ -30,6 +30,10 @@ data class Accent(
     /** Whether dark icons read better on it than white ones, going by the mean luminance of its colors. */
     val prefersDarkContent: Boolean get() = colors.map(::luminance).average() > DARK_CONTENT_LUMINANCE
 
+    /** Whether all of it stands out on all of [background] with at least [minContrast]. */
+    fun readsOn(background: Accent, minContrast: Double): Boolean =
+        colors.all { color -> background.colors.all { contrast(color, it) >= minContrast } }
+
     /** Each of its colors changed just enough to stand out on [background] with at least [minContrast]. */
     fun readableOn(background: Int, minContrast: Double): Accent =
         copy(colors = colors.map { readableColor(it, background, minContrast) })
@@ -166,12 +170,43 @@ data class CustomColor(val name: String, val value: String)
 
 const val MAX_CUSTOM_COLORS = 64
 
-/** The built-in colors, from Minipad Next's color library. */
+/**
+ * The built-in colors, after Minipad Next's color library. Whatever has a color of its own to pick takes it from here,
+ * or from the colors the user made: the theme, a page, a card, a text, a switch or a bar.
+ */
 object ColorLibrary {
     /** The wallpaper's color on Android 12 and later, a Material purple before. */
     const val WALLPAPER = "wallpaper"
 
+    /** Whether [value] is a color of the library, or one like them; an imported file may have anything for a color. */
+    fun isColor(value: String): Boolean = value == WALLPAPER || Accent.parse(value) != null
+
     private fun gradient(vararg stops: String) = "linear-gradient(135deg, ${stops.joinToString(", ")})"
+
+    /** Strong colors for texts, switches and bars, then pale and dark ones for cards and pages. */
+    val SOLIDS = listOf(
+        LibraryColor("白色", "#ffffff"),
+        LibraryColor("灰色", "#8a8f98"),
+        LibraryColor("黑色", "#000000"),
+        LibraryColor("红色", "#e5484d"),
+        LibraryColor("橙色", "#d9822b"),
+        LibraryColor("黄色", "#c99a06"),
+        LibraryColor("绿色", "#16a34a"),
+        LibraryColor("青色", "#00a3bf"),
+        LibraryColor("蓝色", "#3b82f6"),
+        LibraryColor("靛蓝", "#3e63dd"),
+        LibraryColor("紫色", "#8b5cf6"),
+        LibraryColor("粉色", "#ec4899"),
+        LibraryColor("浅灰", "#f2f2f7"),
+        LibraryColor("米白", "#fff8e7"),
+        LibraryColor("浅黄", "#fbe9a6"),
+        LibraryColor("浅绿", "#e6f4ea"),
+        LibraryColor("浅蓝", "#e8f0fe"),
+        LibraryColor("浅粉", "#fce8f0"),
+        LibraryColor("深灰", "#1c1c1e"),
+        LibraryColor("藏青", "#1f2a44"),
+        LibraryColor("夜空", "#0e1024"),
+    )
 
     val GRADIENTS = listOf(
         LibraryColor("星空", gradient("#4f6bef", "#7b4fe0", "#b34fd8")),

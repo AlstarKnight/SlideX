@@ -1,16 +1,18 @@
 package io.github.alstarknight.slidex
 
+import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ColorLibraryTest {
 
-    private val allBuiltIn = ColorLibrary.GRADIENTS + ColorLibrary.RAINBOWS + ColorLibrary.MATERIALS
+    private val allBuiltIn =
+        ColorLibrary.SOLIDS + ColorLibrary.GRADIENTS + ColorLibrary.RAINBOWS + ColorLibrary.MATERIALS
 
     @Test
     fun solidColorReadsAndWrites() {
@@ -58,9 +60,38 @@ class ColorLibraryTest {
 
     @Test
     fun everyBuiltInColorReads() {
-        for (color in allBuiltIn) assertNotNull(color.name, Accent.parse(color.value))
+        // Written as any color is saved, or a picked one would not be found again.
+        for (color in allBuiltIn) assertEquals(color.name, color.value, Accent.parse(color.value)!!.format())
         assertEquals("星空", ColorLibrary.GRADIENTS.first().name)
         assertEquals(ColorLibrary.GRADIENTS.first().value, ColorLibrary.DEFAULT)
+    }
+
+    @Test
+    fun onlyColorsCountAsColors() {
+        for (color in listOf(ColorLibrary.WALLPAPER, ColorLibrary.DEFAULT, "#3E63DD")) {
+            assertTrue(color, ColorLibrary.isColor(color))
+        }
+        for (other in listOf("", "red", "#fff", "linear-gradient(red, blue)")) {
+            assertFalse(other, ColorLibrary.isColor(other))
+        }
+    }
+
+    @Test
+    fun textOnAPickedColorIsDarkOrWhite() {
+        fun text(name: String) = contentColorOn(Accent.parse(allBuiltIn.first { it.name == name }.value)!!)
+        for (name in listOf("黑色", "藏青", "靛蓝", "绿色", "星空", "紫水晶")) assertEquals(name, Color.White, text(name))
+        for (name in listOf("白色", "浅灰", "浅黄", "彩虹", "樱花", "银色")) assertNotEquals(name, Color.White, text(name))
+    }
+
+    @Test
+    fun aGradientReadsOnlyWhereAllOfItDoes() {
+        val white = Accent(listOf(0xFFFFFF))
+        val black = Accent(listOf(0x000000))
+        val both = Accent(listOf(0x000000, 0xFFFFFF))
+        assertTrue(white.readsOn(black, 4.5))
+        assertTrue(Accent(listOf(0xFFFFFF, 0xFFFF00)).readsOn(black, 4.5))
+        assertFalse(white.readsOn(both, 1.5))
+        assertFalse(both.readsOn(white, 1.5))
     }
 
     @Test
