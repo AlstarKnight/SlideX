@@ -173,6 +173,10 @@ fun PanelContent(
                         }
                         val listState = rememberLazyListState()
                         val drag = remember(listState) { CardDrag(listState) }
+                        val edges = remember(listState) { EdgeScroll(listState) }
+                        if (drag.cardId != null) {
+                            LaunchedEffect(drag) { edges.whileDragging(drag::canScroll) { drag.settle() } }
+                        }
                         val cardIds by rememberUpdatedState(page.cards.map { it.id })
                         val shownCards = if (drag.cardId == null) {
                             page.cards
@@ -184,20 +188,23 @@ fun PanelContent(
                         val stacked = editingPage || page.cards.any { it.id == editingCard }
                         val rows = if (stacked) shownCards.map { listOf(it) } else cardRows(shownCards)
                         LazyColumn(
-                            Modifier.fillMaxSize(),
+                            Modifier
+                                .fillMaxSize()
+                                .then(edges.watchFinger),
                             state = listState,
                             contentPadding = PaddingValues(appearance.panelPaddingDp.dp),
                             verticalArrangement = Arrangement.spacedBy(appearance.cardGapDp.dp),
                         ) {
                             items(rows, key = { it.first().id }) { row ->
-                                val dragged = row.singleOrNull()?.id?.takeIf { it == drag.cardId }
+                                val dragged = row.first().id == drag.cardId
+                                if (dragged) KeepItem()
                                 CardRow(
                                     widths = row.map { if (stacked) ROW_UNITS else it.style.width.units },
                                     gap = appearance.cardGapDp.dp,
-                                    modifier = if (dragged != null) {
+                                    modifier = if (dragged) {
                                         Modifier
                                             .zIndex(1f)
-                                            .graphicsLayer { translationY = drag.offsetOf(dragged) }
+                                            .then(drag.underFinger)
                                     } else {
                                         Modifier.animateItem()
                                     },
