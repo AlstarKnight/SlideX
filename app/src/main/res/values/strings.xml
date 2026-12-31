@@ -278,7 +278,7 @@
     <string name="new_grid_card_title">新卡片</string>
 
     <string name="card_drag">按住拖动排序</string>
-    <string name="page_edit_hint">点一下卡片就能单独编辑它，宽度、圆角、颜色等都在里面；按住 ≡ 可拖动卡片。编辑时每张卡片都先占满一行。添加卡片、页面和页面外观在最下面。</string>
+    <string name="page_edit_hint">长按图标可拖动换位置，按住 ≡ 可拖动卡片。点一下卡片就能单独编辑它，宽度、圆角、颜色等都在里面；编辑时每张卡片都先占满一行。添加卡片、页面和页面外观在最下面。</string>
     <string name="card_edit">编辑这张卡片</string>
     <string name="edit_drag_hint">点图标可改名称，长按图标可拖动换位置；按住卡片右上角的 ≡ 可拖动卡片</string>
     <string name="card_rename">重命名</string>

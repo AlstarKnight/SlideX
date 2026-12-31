@@ -32,13 +32,18 @@ class LongPageTest : UiTest() {
     private fun handle(title: String): SemanticsNodeInteraction =
         compose.onNode(hasContentDescription(text(R.string.card_drag)) and hasAnySibling(hasText(title)))
 
+    private fun icon(label: String): SemanticsNodeInteraction =
+        compose.onNodeWithText(label, useUnmergedTree = true)
+
     /**
-     * Drags by [dy], a little every frame, and holds still for [hold] milliseconds before letting go. Every step is a
-     * gesture of its own: within one, the page is not drawn again. While something is dragged the page never gets idle.
+     * Drags by [dy], a little every frame, after pressing for [press] milliseconds and holding still for [hold] more
+     * before letting go. Every step is a gesture of its own: within one, the page is not drawn again. While something
+     * is dragged the page never gets idle.
      */
-    private fun SemanticsNodeInteraction.drag(dy: Dp, hold: Long = 0) {
+    private fun SemanticsNodeInteraction.drag(dy: Dp, press: Long = 0, hold: Long = 0) {
         compose.mainClock.autoAdvance = false
         performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(press)
         repeat(STEPS) {
             performTouchInput { moveBy(Offset(0f, dy.toPx() / STEPS)) }
             compose.mainClock.advanceTimeByFrame()
@@ -50,8 +55,8 @@ class LongPageTest : UiTest() {
     }
 
     /** Drags to just above the bottom of the screen, or just below the header, and stays there for a while. */
-    private fun SemanticsNodeInteraction.dragToEdge(bottom: Boolean) =
-        drag((if (bottom) 780.dp else 120.dp) - getUnclippedBoundsInRoot().top, hold = 8000)
+    private fun SemanticsNodeInteraction.dragToEdge(bottom: Boolean, press: Long = 0) =
+        drag((if (bottom) 780.dp else 120.dp) - getUnclippedBoundsInRoot().top, press, hold = 8000)
 
     private fun order() = cards().map { it.id }
 
@@ -99,7 +104,21 @@ class LongPageTest : UiTest() {
         assertEquals(listOf("many", "a", "b"), order())
     }
 
+    @Test
+    fun anIconIsDraggedToRowsThatAreOffTheScreen() {
+        val apps = List(80) { ActionItem("第 $it", Action.LOCK_SCREEN) }
+        editPage(NoteCard("a", "上面"), GridCard("many", "很多", apps), NoteCard("b", "下面"))
+        fun items() = (cards()[1] as GridCard).items
+        icon("第 1").dragToEdge(bottom = true, press = LONG_PRESS)
+        assertEquals("the same place in the last row", 77, items().indexOf(apps[1]))
+        icon("第 1").assertIsDisplayed()
+        icon("第 1").dragToEdge(bottom = false, press = LONG_PRESS)
+        assertEquals(apps, items())
+        assertEquals("the cards stayed", listOf("a", "many", "b"), order())
+    }
+
     private companion object {
         const val STEPS = 20
+        const val LONG_PRESS = 1000L
     }
 }

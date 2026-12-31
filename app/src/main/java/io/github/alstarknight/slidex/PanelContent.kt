@@ -229,6 +229,7 @@ fun PanelContent(
                                             },
                                             editing = card.id == editingCard,
                                             pageEditing = editingPage,
+                                            edges = edges,
                                             switches = switches,
                                             onStartEditing = { editingCard = card.id },
                                             onDoneEditing = { editingCard = null },
@@ -520,6 +521,7 @@ private fun PanelCard(
     editing: Boolean,
     /** Whether its page is being edited, which shows every card's title row with buttons to edit, delete and move. */
     pageEditing: Boolean,
+    edges: EdgeScroll,
     switches: Set<Action>,
     onStartEditing: () -> Unit,
     onDoneEditing: () -> Unit,
@@ -556,24 +558,21 @@ private fun PanelCard(
                     if (editing || pageEditing || card.showTitle) {
                         CardHeader(card, editing, pageEditing, dragHandle, onStartEditing, onDoneEditing, store)
                     }
-                    Box(Modifier.fillMaxWidth()) {
+                    // While only the page is edited, a tap on a card's content edits the card. The content is covered
+                    // for that, all but icons: they are dragged there.
+                    val tapEdits = pageEditing && !editing
+                    val editOnTap = Modifier.clickable(
+                        onClickLabel = stringResource(R.string.card_edit),
+                        onClick = onStartEditing,
+                    )
+                    Box(Modifier.fillMaxWidth().then(if (tapEdits && card is GridCard) editOnTap else Modifier)) {
                         Column {
                             CardBody(
-                                card, editing, switches, onStartEditing, onLaunch, store, onAddItem, onRenameItem,
-                                onClose,
+                                card, editing, pageEditing, edges, switches, onStartEditing, onLaunch, store, onAddItem,
+                                onRenameItem, onClose,
                             )
                         }
-                        // While only the page is edited, a tap on a card's content edits the card.
-                        if (pageEditing && !editing) {
-                            Box(
-                                Modifier
-                                    .matchParentSize()
-                                    .clickable(
-                                        onClickLabel = stringResource(R.string.card_edit),
-                                        onClick = onStartEditing,
-                                    ),
-                            )
-                        }
+                        if (tapEdits && card !is GridCard) Box(Modifier.matchParentSize().then(editOnTap))
                     }
                     if (editing) CardStyleControls(card, store)
                 }
@@ -593,6 +592,8 @@ private fun CardTheme(color: Color?, content: @Composable () -> Unit) {
 private fun CardBody(
     card: Card,
     editing: Boolean,
+    pageEditing: Boolean,
+    edges: EdgeScroll,
     switches: Set<Action>,
     onStartEditing: () -> Unit,
     onLaunch: (Item) -> Unit,
@@ -612,11 +613,12 @@ private fun CardBody(
                 columns = card.columns,
                 editing = editing,
                 switches = switches,
-                onLaunch = onLaunch,
+                onLaunch = if (pageEditing) { _ -> onStartEditing() } else onLaunch,
                 onRemove = { index -> store.update { it.removeItem(card.id, index) } },
                 onAdd = onAddItem,
                 onMove = { from, to -> store.update { it.moveItem(card.id, from, to) } },
                 onEdit = onRenameItem,
+                edges = edges.takeIf { editing || pageEditing },
                 showLabels = card.showLabels,
                 rowGap = card.rowGapDp.dp,
                 columnGap = card.columnGapDp?.dp,
@@ -815,6 +817,7 @@ private fun SmallIconButton(icon: Painter, description: Int, onClick: () -> Unit
 private fun ItemGrid(
     items: List<Item>,
     columns: Int,
+    /** Whether the icons have buttons to remove them, and a cell after them adds more. */
     editing: Boolean,
     switches: Set<Action>,
     onLaunch: (Item) -> Unit,
@@ -823,12 +826,14 @@ private fun ItemGrid(
     onMove: (from: Int, to: Int) -> Unit = { _, _ -> },
     /** Called with an icon's index when it is tapped in edit mode. */
     onEdit: (Int) -> Unit = {},
+    /** Scrolls the page while an icon is dragged; null when the icons stay where they are. */
+    edges: EdgeScroll? = null,
     showLabels: Boolean = true,
     rowGap: Dp = DEFAULT_ROW_GAP.dp,
     /** Space between icons side by side, the icons filling the rest of their cells; null sizes them by [columns]. */
     columnGap: Dp? = null,
 ) {
-    // In edit mode an icon can be long-pressed and dragged: dragFrom is its index, dragOffset how far it has moved.
+    // With [edges] an icon can be long-pressed and dragged: dragFrom is its index, dragOffset how far it has moved.
     var dragFrom by remember { mutableStateOf<Int?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
     var gridSize by remember { mutableStateOf(IntSize.Zero) }
@@ -862,7 +867,7 @@ private fun ItemGrid(
     val cells = order + if (editing) listOf(-1) else emptyList()
     // Each cell takes half the gap above and below its icon, so rows stay equally tall for dragging.
     val cellPadding = rowGap / 2
-    val dragModifier = if (!editing) Modifier else Modifier.pointerInput(columns) {
+    val dragModifier = if (edges == null) Modifier else Modifier.pointerInput(columns, editing) {
         detectDragGesturesAfterLongPress(
             onDragStart = { position ->
                 val index = (position.y / cellHeight()).toInt() * columns + (position.x / cellWidth()).toInt()
@@ -887,6 +892,17 @@ private fun ItemGrid(
                 }
             },
         )
+    }
+    if (edges != null && from != null) {
+        LaunchedEffect(edges) {
+            // The page moves away under the icon, on to rows that were off the screen.
+            edges.whileDragging(
+                canScroll = { down ->
+                    val y = cellAt(from).y + dragOffset.y
+                    if (down) y < gridSize.height - cellHeight() else y > 0
+                },
+            ) { scrolled -> dragOffset += Offset(0f, scrolled) }
+        }
     }
     BoxWithConstraints {
         val iconSize = gridIconSize(maxWidth / columns, columns, columnGap, LocalAppearance.current.iconSizeDp?.dp)
@@ -916,9 +932,10 @@ private fun ItemGrid(
                                 verticalPadding = cellPadding,
                                 onClick = {
                                     when {
-                                        !editing -> onLaunch(item)
                                         // Letting go of an icon picked up to drag is not a tap on it.
-                                        dragFrom == null -> onEdit(index)
+                                        dragFrom != null -> {}
+                                        editing -> onEdit(index)
+                                        else -> onLaunch(item)
                                     }
                                 },
                                 onRemove = { onRemove(index) },
