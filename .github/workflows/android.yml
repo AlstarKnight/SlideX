@@ -90,6 +90,8 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           name: slidex-release-apk
@@ -110,3 +112,21 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "SlideX 最新测试版" \
             --notes "自动构建，来自分支 ${BRANCH}（构建提交 ${GITHUB_SHA::7}）。每次 CI 编译后都会替换。"
+
+      # A new versionName in app/build.gradle.kts is a new official release, tagged v<version>,
+      # with the notes in docs/releases/<version>.md. An existing one is never replaced.
+      - name: Publish the official release of a new version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          VERSION=$(sed -nE 's/.*versionName = "([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' app/build.gradle.kts)
+          test -n "$VERSION"
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            echo "v$VERSION is already released."
+            exit 0
+          fi
+          gh release create "v$VERSION" "$RUNNER_TEMP/SlideX.apk" \
+            --target "$GITHUB_SHA" \
+            --title "SlideX $VERSION" \
+            --notes-file "docs/releases/$VERSION.md"

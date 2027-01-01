@@ -29,7 +29,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = buildNumber
-        versionName = "0.1.0 ($buildNumber)"
+        versionName = "0.1.1 ($buildNumber)"
         buildConfigField("int", "BUILD_NUMBER", "$buildNumber")
         buildConfigField("String", "COMMIT", "\"$buildCommit\"")
     }
