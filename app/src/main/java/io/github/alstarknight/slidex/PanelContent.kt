@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -138,19 +137,28 @@ fun PanelContent(
     var pickingSceneApps by remember { mutableStateOf<Int?>(null) }
     val pagerState = rememberPagerState(initialPage.coerceIn(0, config.pages.lastIndex)) { config.pages.size }
     val scope = rememberCoroutineScope()
+    val edges = remember(pagerState) { EdgeScroll(pagerState) }
+    val drag = remember(edges) { CardDrag(store, pagerState, edges, scope) }
     // The look chosen in the settings; a page can have a look of its own on top of it.
     val baseTheme = LocalThemeExtras.current
     val appearance = LocalAppearance.current
 
     LaunchedEffect(Unit) { launcher.refreshSwitches() }
+    if (drag.cardId != null) LaunchedEffect(drag) { drag.run() }
     BackHandler(enabled = editingPage || editingCard != null) {
         if (editingCard != null) editingCard = null else editingPage = false
     }
 
     Box(Modifier.fillMaxSize()) {
         // Every page brings its own background, which slides in and out with it.
-        HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { pageIndex ->
-            val page = config.pages.getOrNull(pageIndex) ?: return@HorizontalPager
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier
+                .fillMaxSize()
+                .then(edges.watchFinger)
+                .then(drag.followFinger),
+        ) { pageIndex ->
+            val page = drag.preview(config).pages.getOrNull(pageIndex) ?: return@HorizontalPager
             val look = config.lookOf(page)
             PageTheme(look, baseTheme) {
                 Box(Modifier.fillMaxSize()) {
@@ -163,36 +171,26 @@ fun PanelContent(
                         // Room for the header, which stays in place above the pages.
                         Spacer(Modifier.height(HEADER_HEIGHT))
                         if (editingPage) {
+                            var hint = stringResource(R.string.page_edit_hint)
+                            if (config.pages.size > 1) hint += stringResource(R.string.page_edit_hint_pages)
                             OnColor(LocalPageColor.current) {
                                 Text(
-                                    stringResource(R.string.page_edit_hint),
+                                    hint,
                                     Modifier.padding(horizontal = 16.dp),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
-                        val listState = rememberLazyListState()
-                        val drag = remember(listState) { CardDrag(listState) }
-                        val edges = remember(listState) { EdgeScroll(listState) }
-                        if (drag.cardId != null) {
-                            LaunchedEffect(drag) { edges.whileDragging(drag::canScroll) { drag.settle() } }
-                        }
-                        val cardIds by rememberUpdatedState(page.cards.map { it.id })
-                        val shownCards = if (drag.cardId == null) {
-                            page.cards
-                        } else {
-                            drag.order.mapNotNull { id -> page.cards.firstOrNull { it.id == id } }
-                        }
                         // While the page or one of its cards is edited, every card takes a whole row, which leaves
                         // room for its buttons and options and lets it be dragged.
                         val stacked = editingPage || page.cards.any { it.id == editingCard }
-                        val rows = if (stacked) shownCards.map { listOf(it) } else cardRows(shownCards)
+                        val rows = if (stacked) page.cards.map { listOf(it) } else cardRows(page.cards)
                         LazyColumn(
                             Modifier
                                 .fillMaxSize()
-                                .then(edges.watchFinger),
-                            state = listState,
+                                .then(edges.watchList),
+                            state = edges.list(pageIndex),
                             contentPadding = PaddingValues(appearance.panelPaddingDp.dp),
                             verticalArrangement = Arrangement.spacedBy(appearance.cardGapDp.dp),
                         ) {
@@ -215,17 +213,8 @@ fun PanelContent(
                                             card = card,
                                             dragHandle = Modifier.pointerInput(card.id) {
                                                 detectDragGestures(
-                                                    onDragStart = { drag.start(card.id, cardIds) },
-                                                    onDragEnd = {
-                                                        drag.end()?.let { (id, offset) ->
-                                                            store.update { it.moveCard(id, offset) }
-                                                        }
-                                                    },
-                                                    onDragCancel = drag::cancel,
-                                                    onDrag = { change, amount ->
-                                                        change.consume()
-                                                        drag.drag(amount.y)
-                                                    },
+                                                    onDragStart = { drag.start(card.id, pageIndex) },
+                                                    onDrag = { change, _ -> change.consume() },
                                                 )
                                             },
                                             editing = card.id == editingCard,
@@ -252,7 +241,7 @@ fun PanelContent(
                                     }
                                 }
                             }
-                            if (shownCards.isEmpty() && !editingPage) {
+                            if (page.cards.isEmpty() && !editingPage) {
                                 item { EmptyPageHint() }
                             }
                             if (editingPage) {
@@ -369,11 +358,11 @@ fun PanelContent(
                     addingToCard = null
                 },
                 onDismiss = { addingToCard = null },
+                inCard = config.gridCard(cardId)?.items.orEmpty(),
             )
         }
         renamingItem?.let { (cardId, index) ->
-            val card = config.pages.flatMap { it.cards }.firstOrNull { it.id == cardId } as? GridCard
-            val item = card?.items?.getOrNull(index)
+            val item = config.gridCard(cardId)?.items?.getOrNull(index)
             if (item != null) {
                 RenameItemDialog(
                     label = item.label,

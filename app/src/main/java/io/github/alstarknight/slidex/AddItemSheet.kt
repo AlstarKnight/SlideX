@@ -44,6 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -55,11 +56,18 @@ import kotlinx.coroutines.withContext
 
 /**
  * Full-panel sheet for picking what to add to a grid card: apps, shortcut actions but [excludedActions], ready-made
- * links and links of your own. Several can be ticked, across tabs, and added together.
+ * links and links of your own. Several can be ticked, across tabs, and added together. What is [inCard] already is
+ * marked and cannot be added again.
  */
 @Composable
-fun AddItemSheet(onAdd: (List<Item>) -> Unit, onDismiss: () -> Unit, excludedActions: Set<Action> = emptySet()) {
+fun AddItemSheet(
+    onAdd: (List<Item>) -> Unit,
+    onDismiss: () -> Unit,
+    excludedActions: Set<Action> = emptySet(),
+    inCard: List<Item> = emptyList(),
+) {
     BackHandler(onBack = onDismiss)
+    val added = remember(inCard) { inCard.mapTo(mutableSetOf()) { it.target } }
     var tab by remember { mutableIntStateOf(0) }
     val selected = remember { mutableStateListOf<Item>() }
     val toggle = { item: Item -> if (!selected.remove(item)) selected.add(item) }
@@ -89,16 +97,16 @@ fun AddItemSheet(onAdd: (List<Item>) -> Unit, onDismiss: () -> Unit, excludedAct
                 }
             }
             when (tab) {
-                0 -> AppPicker(selected, toggle)
-                1 -> ActionPicker(selected, toggle, excludedActions)
-                else -> LinkPicker(selected, toggle, onAdd = { link -> onAdd(selected + link) })
+                0 -> AppPicker(selected, added, toggle)
+                1 -> ActionPicker(selected, added, toggle, excludedActions)
+                else -> LinkPicker(selected, added, toggle, onAdd = { link -> onAdd(selected + link) })
             }
         }
     }
 }
 
 @Composable
-private fun AppPicker(selected: List<Item>, onToggle: (Item) -> Unit) {
+private fun AppPicker(selected: List<Item>, added: Set<Any>, onToggle: (Item) -> Unit) {
     val context = LocalContext.current
     val apps = rememberLoaded("apps") { InstalledApps.load(context) }
     var query by remember { mutableStateOf("") }
@@ -120,13 +128,13 @@ private fun AppPicker(selected: List<Item>, onToggle: (Item) -> Unit) {
     LazyColumn {
         items(filtered, key = { "${it.packageName}/${it.activityName}" }) { app ->
             val item = AppItem(app.label, app.packageName, app.activityName)
-            PickerRow(item, app.label, item in selected) { onToggle(item) }
+            PickerRow(item, item in selected, added) { onToggle(item) }
         }
     }
 }
 
 @Composable
-private fun ActionPicker(selected: List<Item>, onToggle: (Item) -> Unit, excluded: Set<Action>) {
+private fun ActionPicker(selected: List<Item>, added: Set<Any>, onToggle: (Item) -> Unit, excluded: Set<Action>) {
     val context = LocalContext.current
     val (switches, shortcuts) = (Action.entries - excluded).partition { it in SWITCH_ACTIONS }
     LazyColumn {
@@ -134,7 +142,7 @@ private fun ActionPicker(selected: List<Item>, onToggle: (Item) -> Unit, exclude
             item(key = title) { GroupTitle(stringResource(title)) }
             items(actions, key = { it.name }) { action ->
                 val item = ActionItem(context.getString(action.labelRes), action)
-                PickerRow(item, item.label, item in selected) { onToggle(item) }
+                PickerRow(item, item in selected, added) { onToggle(item) }
             }
         }
     }
@@ -150,23 +158,34 @@ private fun GroupTitle(text: String) {
     )
 }
 
+/** A row to tick [item] in, or one that only says so when it is among the [added] ones. */
 @Composable
-private fun PickerRow(item: Item, label: String, checked: Boolean, onClick: () -> Unit) {
+private fun PickerRow(item: Item, checked: Boolean, added: Set<Any>, onClick: () -> Unit) {
+    val isAdded = item.target in added
     ListItem(
-        headlineContent = { Text(label) },
+        headlineContent = { Text(item.label) },
         leadingContent = { ItemIcon(item, 40.dp) },
-        trailingContent = { Checkbox(checked = checked, onCheckedChange = null) },
-        modifier = Modifier.clickable(onClick = onClick),
+        trailingContent = {
+            if (isAdded) Text(stringResource(R.string.item_added)) else Checkbox(checked, onCheckedChange = null)
+        },
+        modifier = if (isAdded) Modifier.alpha(ADDED_OPACITY) else Modifier.clickable(onClick = onClick),
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
     )
 }
+
+private const val ADDED_OPACITY = 0.5f
 
 /**
  * A search box, a form for a link of your own, then ready-made links into the installed apps that have them, the
  * common ones first, and the shortcuts the apps declare for a long press on their icons.
  */
 @Composable
-private fun LinkPicker(selected: List<Item>, onToggle: (Item) -> Unit, onAdd: (LinkItem) -> Unit) {
+private fun LinkPicker(
+    selected: List<Item>,
+    added: Set<Any>,
+    onToggle: (Item) -> Unit,
+    onAdd: (LinkItem) -> Unit,
+) {
     val context = LocalContext.current
     val presets by produceState(emptyList<AppLinks>() to emptyList<AppLinks>()) {
         value = withContext(Dispatchers.IO) {
@@ -189,9 +208,9 @@ private fun LinkPicker(selected: List<Item>, onToggle: (Item) -> Unit, onAdd: (L
     )
     LazyColumn {
         // The form is for links of your own, so it makes way while the listed ones are searched.
-        if (query.isBlank()) item(key = "form") { LinkForm(onAdd) }
-        linkSection("common", R.string.preset_section, null, presets.first, query, selected, onToggle)
-        linkSection("more", R.string.preset_more_section, null, presets.second, query, selected, onToggle)
+        if (query.isBlank()) item(key = "form") { LinkForm(added, onAdd) }
+        linkSection("common", R.string.preset_section, null, presets.first, query, selected, added, onToggle)
+        linkSection("more", R.string.preset_more_section, null, presets.second, query, selected, added, onToggle)
         linkSection(
             key = "shortcuts",
             title = R.string.app_shortcut_section,
@@ -199,6 +218,7 @@ private fun LinkPicker(selected: List<Item>, onToggle: (Item) -> Unit, onAdd: (L
             apps = shortcuts,
             query = query,
             selected = selected,
+            added = added,
             onToggle = onToggle,
         )
     }
@@ -212,6 +232,7 @@ private fun LazyListScope.linkSection(
     apps: List<AppLinks>,
     query: String,
     selected: List<Item>,
+    added: Set<Any>,
     onToggle: (Item) -> Unit,
 ) {
     val found = apps.mapNotNull { app ->
@@ -235,7 +256,7 @@ private fun LazyListScope.linkSection(
     found.forEach { (app, links) ->
         item(key = "$key:${app.packageName}") { AppName(app.appLabel) }
         items(links, key = { "$key:${it.item.uri}" }) { link ->
-            PickerRow(link.item, link.item.label, link.item in selected) { onToggle(link.item) }
+            PickerRow(link.item, link.item in selected, added) { onToggle(link.item) }
         }
     }
 }
@@ -251,10 +272,11 @@ private fun AppName(text: String) {
 }
 
 @Composable
-private fun LinkForm(onAdd: (LinkItem) -> Unit) {
+private fun LinkForm(added: Set<Any>, onAdd: (LinkItem) -> Unit) {
     var label by remember { mutableStateOf("") }
     var uri by remember { mutableStateOf("") }
-    val valid = label.isNotBlank() && ItemLauncher.linkIntent(uri) != null
+    val isAdded = uri.trim() in added
+    val valid = label.isNotBlank() && ItemLauncher.linkIntent(uri) != null && !isAdded
     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
             value = label,
@@ -268,7 +290,7 @@ private fun LinkForm(onAdd: (LinkItem) -> Unit) {
             onValueChange = { uri = it },
             modifier = Modifier.fillMaxWidth(),
             label = { Text(stringResource(R.string.link_uri)) },
-            supportingText = { Text(stringResource(R.string.link_uri_hint)) },
+            supportingText = { Text(stringResource(if (isAdded) R.string.link_added else R.string.link_uri_hint)) },
         )
         Button(
             onClick = { onAdd(LinkItem(label.trim(), uri.trim())) },
