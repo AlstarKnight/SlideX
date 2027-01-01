@@ -28,17 +28,6 @@ import org.junit.Test
 /** Changing pages, cards and icons in the panel itself. */
 class PanelEditTest : UiTest() {
 
-    /** The header's button, which ends all editing; a card being edited has one of the same name for itself. */
-    private fun finishEditing() {
-        compose.onAllNodes(hasContentDescription(text(R.string.edit_done))).onLast().performClick()
-        waitForIdle()
-    }
-
-    private fun editCard(title: String) {
-        compose.onNodeWithText(title).performTouchInput { longClick() }
-        waitForIdle()
-    }
-
     private fun dragHandle(card: Int): SemanticsNodeInteraction =
         compose.onAllNodes(hasContentDescription(text(R.string.card_drag)))[card]
 
@@ -67,9 +56,9 @@ class PanelEditTest : UiTest() {
             tap(R.string.edit_start)
             tap(button)
             assertEquals(kind, cards().single()::class)
-            compose.onNodeWithText(text(R.string.card_look)).assertIsDisplayed()
+            tab(CardTab.COLORS).assertIsDisplayed()
             finishEditing()
-            compose.onNodeWithText(text(R.string.card_look)).assertDoesNotExist()
+            tab(CardTab.COLORS).assertDoesNotExist()
             pressBack()
         }
     }
@@ -79,9 +68,10 @@ class PanelEditTest : UiTest() {
         showCards(GridCard("a", "常用"), GridCard("b", "工具"))
         openPanel()
         editCard("工具")
-        compose.onNodeWithText(text(R.string.card_look)).assertIsDisplayed()
+        tab(CardTab.COLORS).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.page_add)).assertDoesNotExist()
         tap(R.string.card_columns_more)
+        showTab(CardTab.LAYOUT)
         tap(R.string.card_width_half)
         assertEquals(listOf(DEFAULT_COLUMNS, DEFAULT_COLUMNS + 1), cards().map { (it as GridCard).columns })
         assertEquals(listOf(CardWidth.FULL, CardWidth.HALF), cards().map { it.style.width })
@@ -243,11 +233,11 @@ class PanelEditTest : UiTest() {
         assertEquals(listOf(shot, lock), items())
         icon("锁").performTouchInput { longClick() }
         waitForIdle()
-        compose.onNodeWithText(text(R.string.card_look)).assertDoesNotExist()
+        tab(CardTab.COLORS).assertDoesNotExist()
 
         icon("锁").performClick()
         waitForIdle()
-        compose.onNodeWithText(text(R.string.card_look)).assertIsDisplayed()
+        tab(CardTab.COLORS).assertIsDisplayed()
         assertEquals(listOf(shot, lock), items())
     }
 

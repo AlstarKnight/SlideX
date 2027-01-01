@@ -134,7 +134,7 @@ class PanelTest : UiTest() {
         }
         openPanel()
         compose.onNodeWithText("1 / 2").assertIsDisplayed()
-        compose.onNodeWithText("第一页").performTouchInput { swipeLeft() }
+        compose.onRoot().performTouchInput { swipeLeft() }
         compose.onNodeWithText("2 / 2").assertIsDisplayed()
         compose.onNodeWithText("第二页").assertIsDisplayed()
     }

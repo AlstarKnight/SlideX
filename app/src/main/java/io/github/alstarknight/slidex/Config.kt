@@ -87,7 +87,7 @@ sealed interface Card {
     val id: String
     val title: String
 
-    /** Whether the title is shown above the card's content; edit mode always shows it. */
+    /** Whether the title is shown above the card's content; it always is while the page is edited. */
     val showTitle: Boolean
 
     /** The card's width and its own look, over the panel's. */
@@ -101,6 +101,9 @@ data class CardStyle(
     val cornerRadiusDp: Int? = null,
     /** Color of the card. This and the other colors are from the color library, as [Accent] writes them. */
     val color: String? = null,
+    val titleColor: String? = null,
+    /** Color of the texts under the title; for a text card that is [TextCard.color], and a widget draws its own. */
+    val textColor: String? = null,
     /** Space between the card's edges and its content in dp, across; up and down it is two thirds of that. */
     val paddingDp: Int? = null,
     /** Size of the names under the icons in sp. */
@@ -119,18 +122,20 @@ enum class CardWidth(val units: Int) { FULL(6), HALF(3), THIRD(2) }
 /** Units in a row of cards. */
 const val ROW_UNITS = 6
 
-/** [cards] in the rows they are shown in: each row takes the next cards while their widths add up to a row. */
-fun cardRows(cards: List<Card>): List<List<Card>> {
+/**
+ * [cards] in the rows they are shown in: each row takes the next cards while their [units], which are those of their
+ * widths unless they are shown wider, add up to a row.
+ */
+fun cardRows(cards: List<Card>, units: (Card) -> Int = { it.style.width.units }): List<List<Card>> {
     val rows = mutableListOf<MutableList<Card>>()
     var used = ROW_UNITS
     for (card in cards) {
-        val units = card.style.width.units
-        if (used + units > ROW_UNITS) {
+        if (used + units(card) > ROW_UNITS) {
             rows += mutableListOf<Card>()
             used = 0
         }
         rows.last() += card
-        used += units
+        used += units(card)
     }
     return rows
 }

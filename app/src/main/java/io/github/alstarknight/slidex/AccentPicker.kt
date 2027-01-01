@@ -65,6 +65,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -122,11 +123,12 @@ fun AccentPicker(selected: String?, onEdit: (AccentEdit) -> Unit, onSelect: (Str
 
 /**
  * The same color library for one thing that may have a color of its own, with less room: one group at a time, picked
- * above its row. A chip before the colors, [followLabel], picks none. It keeps its own selection.
+ * above its row. A chip before the colors, [followLabel], picks none. It keeps its own selection. In a card's settings,
+ * which say above it what the color is for, it has no [title], and the groups and the chip are as big as the rest there.
  */
 @Composable
 fun ColorChoice(
-    title: String,
+    title: String?,
     initial: String?,
     onEdit: (AccentEdit) -> Unit,
     @StringRes followLabel: Int = R.string.color_follow_theme,
@@ -144,19 +146,25 @@ fun ColorChoice(
         mutableIntStateOf(withPicked.coerceAtLeast(0))
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title)
+        if (title != null) Text(title)
         Row(Modifier.horizontalScroll(rememberScrollState())) {
-            groups.forEachIndexed { i, group -> GroupTab(stringResource(group.title), i == shown) { shown = i } }
+            groups.forEachIndexed { i, group ->
+                GroupTab(stringResource(group.title), i == shown, if (title != null) 8.dp else 10.dp) { shown = i }
+            }
         }
         // Every group starts at its own place.
         key(shown) {
             AccentRow(choices, groups[shown], ::select) {
-                FilterChip(
-                    selected = selected == null,
-                    onClick = { select(null) },
-                    label = { Text(stringResource(followLabel)) },
-                    border = filterChipBorder(selected == null),
-                )
+                if (title == null) {
+                    OptionChip(stringResource(followLabel), selected == null) { select(null) }
+                } else {
+                    FilterChip(
+                        selected = selected == null,
+                        onClick = { select(null) },
+                        label = { Text(stringResource(followLabel)) },
+                        border = filterChipBorder(selected == null),
+                    )
+                }
             }
         }
         if (shown == groups.lastIndex) EditOwnButton(choices)
@@ -239,23 +247,24 @@ private fun customColors(prefs: Prefs): List<CustomColor> {
 
 /** The name of a group of colors, underlined while that is the one shown. */
 @Composable
-private fun GroupTab(title: String, chosen: Boolean, onClick: () -> Unit) {
+private fun GroupTab(title: String, chosen: Boolean, padding: Dp, onClick: () -> Unit) {
     val color = if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     Text(
         title,
         Modifier
             .selectable(selected = chosen, role = Role.Tab, onClick = onClick)
             .padding(end = 20.dp)
-            .drawBehind {
-                if (chosen) {
-                    val y = size.height - 2.dp.toPx()
-                    drawLine(color, Offset(0f, y), Offset(size.width, y), strokeWidth = 2.dp.toPx())
-                }
-            }
-            .padding(vertical = 8.dp),
+            .then(if (chosen) Modifier.underline(color) else Modifier)
+            .padding(vertical = padding),
         style = MaterialTheme.typography.labelLarge,
         color = color,
     )
+}
+
+/** Marks a tab as the one shown. */
+fun Modifier.underline(color: Color) = drawBehind {
+    val y = size.height - 2.dp.toPx()
+    drawLine(color, Offset(0f, y), Offset(size.width, y), strokeWidth = 2.dp.toPx())
 }
 
 /** The swatches of [group] after [leading], from the picked one on if it is far down the row. */

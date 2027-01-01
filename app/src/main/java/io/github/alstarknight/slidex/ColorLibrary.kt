@@ -6,6 +6,7 @@ import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -27,8 +28,11 @@ data class Accent(
         positions?.map { it / 100f }
             ?: colors.indices.map { if (colors.size > 1) it.toFloat() / colors.lastIndex else 0f }
 
-    /** Whether dark icons read better on it than white ones, going by the mean luminance of its colors. */
-    val prefersDarkContent: Boolean get() = colors.map(::luminance).average() > DARK_CONTENT_LUMINANCE
+    /** The mean luminance of its colors. */
+    val luminance: Double get() = colors.map(::luminance).average()
+
+    /** Whether dark icons read better on it than white ones. */
+    val prefersDarkContent: Boolean get() = luminance > DARK_CONTENT_LUMINANCE
 
     /** Whether all of it stands out on all of [background] with at least [minContrast]. */
     fun readsOn(background: Accent, minContrast: Double): Boolean =
@@ -37,6 +41,9 @@ data class Accent(
     /** Each of its colors changed just enough to stand out on [background] with at least [minContrast]. */
     fun readableOn(background: Int, minContrast: Double): Accent =
         copy(colors = colors.map { readableColor(it, background, minContrast) })
+
+    /** What is seen of it when it is only [opacity] times as opaque, over a [background] of one color. */
+    fun over(background: Int, opacity: Float): Accent = copy(colors = colors.map { mix(background, it, opacity) })
 
     fun format(): String {
         if (!isGradient) return hex(colors[0])
@@ -83,6 +90,23 @@ data class Accent(
 /** Above this luminance dark text has more contrast than white text, below it white text has more. */
 const val DARK_CONTENT_LUMINANCE = 0.2
 
+/**
+ * On a color of this luminance dark and white text look equally easy to read. Contrast as [contrast] has it is the same
+ * at [DARK_CONTENT_LUMINANCE], but that counts white text on a strong color for less than it looks.
+ */
+private const val MIDDLE_LUMINANCE = 0.3
+
+/**
+ * Whether the text is white on a [card] that lets the page through, so that it is [seen] in other colors. It stays as it
+ * is on the opaque card, [white] or dark, unless the page makes the card too light or too dark for that.
+ */
+fun isTextWhite(card: Accent, seen: Accent, white: Boolean): Boolean =
+    if (white) {
+        seen.luminance <= max(card.luminance, MIDDLE_LUMINANCE)
+    } else {
+        seen.luminance < min(card.luminance, MIDDLE_LUMINANCE)
+    }
+
 /** Relative luminance of a 0xRRGGBB color, 0 for black to 1 for white. */
 fun luminance(color: Int): Double {
     fun channel(shift: Int): Double {
@@ -90,6 +114,12 @@ fun luminance(color: Int): Double {
         return if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
     }
     return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
+}
+
+/** The grey with this [luminance], as 0xRRGGBB. */
+fun greyOf(luminance: Double): Int {
+    val level = if (luminance <= 0.0031308) luminance * 12.92 else 1.055 * luminance.pow(1 / 2.4) - 0.055
+    return (level * 0xFF).roundToInt() * 0x010101
 }
 
 /** Contrast ratio between two 0xRRGGBB colors, 1 to 21. */

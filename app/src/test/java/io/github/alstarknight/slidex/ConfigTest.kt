@@ -175,7 +175,12 @@ class ConfigTest {
 
     @Test
     fun systemCardsRoundTripAndRename() {
-        val colors = CardStyle(batteryColor = "#34A853", batteryLowColor = "#F29900")
+        val colors = CardStyle(
+            titleColor = "#E5484D",
+            textColor = ColorLibrary.DEFAULT,
+            batteryColor = "#34A853",
+            batteryLowColor = "#F29900",
+        )
         val battery = SystemCard("s", "电量", SystemKind.BATTERY, style = colors)
         val withSystem = config.addCard(1, battery)
         assertEquals(withSystem, parseConfig(withSystem.toJson()))
