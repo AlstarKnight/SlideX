@@ -101,6 +101,9 @@ data class CardStyle(
     val cornerRadiusDp: Int? = null,
     /** Color of the card. This and the other colors are from the color library, as [Accent] writes them. */
     val color: String? = null,
+    val titleColor: String? = null,
+    /** Color of the texts under the title; for a text card that is [TextCard.color], and a widget draws its own. */
+    val textColor: String? = null,
     /** Space between the card's edges and its content in dp, across; up and down it is two thirds of that. */
     val paddingDp: Int? = null,
     /** Size of the names under the icons in sp. */

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -212,7 +213,13 @@ private fun VolumeRow(label: Int, stream: Int) {
         onDispose { context.unregisterReceiver(receiver) }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(label), Modifier.width(48.dp), style = MaterialTheme.typography.bodyMedium)
+        Text(
+            stringResource(label),
+            Modifier
+                .width(48.dp)
+                .wrapContentWidth(Alignment.Start),
+            style = MaterialTheme.typography.bodyMedium,
+        )
         Slider(
             value = value,
             onValueChange = {
@@ -285,7 +292,13 @@ private fun StorageInfo() {
 private fun UsageRow(label: Int, space: SpaceStats) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row {
-            Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                stringResource(label),
+                Modifier
+                    .weight(1f)
+                    .wrapContentWidth(Alignment.Start),
+                style = MaterialTheme.typography.bodyMedium,
+            )
             Text(
                 space.text,
                 style = MaterialTheme.typography.bodySmall,

@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -60,6 +61,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -676,11 +678,10 @@ private fun PanelCard(
             }
         } else {
             CompositionLocalProvider(LocalAppearance provides appearance) {
-                OnColor(ownColor) {
-                    val colors = MaterialTheme.colorScheme
-                    val brush = remember(ownColor, colors) {
-                        ownColor?.brush() ?: SolidColor(colors.surfaceContainerHighest)
-                    }
+                // Taken here, as in the card the theme can be the other one, light or dark.
+                val themeColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                val brush = remember(ownColor, themeColor) { ownColor?.brush() ?: SolidColor(themeColor) }
+                OnCard(ownColor, cardOpacity) {
                     Card(
                         // The card's color is painted here, as it can be a gradient.
                         Modifier
@@ -689,7 +690,7 @@ private fun PanelCard(
                         shape = shape,
                         colors = CardDefaults.cardColors(
                             containerColor = Color.Transparent,
-                            contentColor = colors.onSurface,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
                         ),
                     ) {
                         Column(Modifier.padding(horizontal = padding.dp, vertical = (padding * 2 / 3).dp)) {
@@ -707,10 +708,12 @@ private fun PanelCard(
                             }
                             Box(Modifier.fillMaxWidth().then(if (pageEditing && cover == null) editOnTap else Modifier)) {
                                 Column {
-                                    CardBody(
-                                        card, mode, edges, switches, onStartEditing, onLaunch, store, onAddItem,
-                                        onRenameItem, onClose,
-                                    )
+                                    TextsIn(libraryColor(card.style.textColor)) {
+                                        CardBody(
+                                            card, mode, edges, switches, onStartEditing, onLaunch, store, onAddItem,
+                                            onRenameItem, onClose,
+                                        )
+                                    }
                                 }
                                 if (cover != null) Box(Modifier.matchParentSize().then(cover))
                             }
@@ -889,8 +892,10 @@ private fun CardHeader(
                         onLongPress = { onStartEditing() },
                         onTap = { if (pageEditing) onStartEditing() },
                     )
-                },
-            style = MaterialTheme.typography.titleMedium,
+                }
+                // Only as wide as the title, so that a gradient runs over it and not over the empty space beside it.
+                .wrapContentWidth(Alignment.Start),
+            style = MaterialTheme.typography.titleMedium.copy(brush = libraryBrush(card.style.titleColor)),
         )
         if (pageEditing) {
             SmallIconButton(painterResource(R.drawable.ic_action_tune), R.string.card_edit, onClick = onStartEditing)
@@ -1220,7 +1225,7 @@ private fun BadgeIcon(item: Item, size: Dp, switchedOn: Boolean?) {
             Icon(painterResource(item.action.iconRes), contentDescription = null, Modifier.size(symbol), tint = content)
         } else {
             val style = MaterialTheme.typography.titleMedium
-            Text(item.label.take(1), style = style.copy(fontSize = style.fontSize * (symbol / 24.dp)), color = content)
+            Text(item.label.take(1), style = style.copy(color = content, fontSize = style.fontSize * (symbol / 24.dp)))
         }
     }
 }
@@ -1238,7 +1243,11 @@ private fun NoteField(card: NoteCard, store: ConfigStore) {
             .fillMaxWidth()
             .padding(bottom = 8.dp)
             .cardHeight(card.heightDp),
-        placeholder = { Text(stringResource(R.string.note_placeholder)) },
+        placeholder = {
+            // In a color picked for the card's texts it is paler than what is written.
+            val style = LocalTextStyle.current
+            Text(stringResource(R.string.note_placeholder), style = style.copy(brush = style.brush, alpha = 0.6f))
+        },
         colors = TextFieldDefaults.colors(
             focusedContainerColor = Color.Transparent,
             unfocusedContainerColor = Color.Transparent,
@@ -1369,7 +1378,7 @@ private fun HitokotoContent(onStartEditing: () -> Unit) {
         } else {
             Text(shown.hitokoto, style = MaterialTheme.typography.bodyLarge)
             shown.attribution()?.let {
-                Text(it, Modifier.fillMaxWidth(), style = hintStyle, color = hintColor, textAlign = TextAlign.End)
+                Text(it, Modifier.align(Alignment.End), style = hintStyle, color = hintColor, textAlign = TextAlign.End)
             }
             if (failed) Text(stringResource(R.string.hitokoto_failed), style = hintStyle, color = hintColor)
         }

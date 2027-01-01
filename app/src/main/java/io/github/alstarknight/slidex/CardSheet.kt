@@ -123,8 +123,8 @@ class CardSheetState {
         private set
     var tab by mutableStateOf(CardTab.LAYOUT)
 
-    /** Which of the card's colors is picked. */
-    var colorTarget by mutableIntStateOf(0)
+    /** Which of the card's colors is picked, by the name of what it is for; null is the first. */
+    var colorTarget by mutableStateOf<String?>(null)
     var renaming by mutableStateOf(false)
 
     /** How far the sheet is out: 0 is below the panel, 1 is all the way. */
@@ -141,7 +141,7 @@ class CardSheetState {
         cardId = card.id
         lastCardId = card.id
         tab = card.tabs.first()
-        colorTarget = 0
+        colorTarget = null
         renaming = false
     }
 
@@ -453,6 +453,19 @@ private val WIDTHS = listOf(
     CardWidth.THIRD to R.string.card_width_third,
 )
 
+/**
+ * Whether the texts under the card's title can have a color of their own. A text card has its own setting for that, a
+ * widget draws its texts itself, and the brightness card is only a slider.
+ */
+private val Card.hasTextColor: Boolean
+    get() = when (this) {
+        is GridCard -> showLabels
+        is UsageCard -> showLabels
+        is SystemCard -> kind != SystemKind.BRIGHTNESS
+        is NoteCard, is HitokotoCard, is ScreenTimeCard -> true
+        is TextCard, is WidgetCard -> false
+    }
+
 /** Something on a card that can have a color of its own: [color], or null for what [none] says. */
 private class ColorTarget(
     val name: String,
@@ -479,6 +492,15 @@ private fun ColorOptions(
 
     val style = card.style
     val onCard = target(stringResource(R.string.color_of_card), style.color) { copy(color = it) }
+    val common = buildList {
+        add(onCard)
+        if (card.showTitle) {
+            add(target(stringResource(R.string.color_of_title), style.titleColor) { copy(titleColor = it) })
+        }
+        if (card.hasTextColor) {
+            add(target(stringResource(R.string.color_of_text), style.textColor) { copy(textColor = it) })
+        }
+    }
     val targets = when {
         card is TextCard -> {
             val onText = ColorTarget(
@@ -488,13 +510,11 @@ private fun ColorOptions(
             ) { picked -> store.update { it.updateTextCard(card.id) { text -> text.copy(color = picked) } } }
             if (card.cardBackground) listOf(onText, onCard) else listOf(onText)
         }
-        card is GridCard && card.items.any { it is ActionItem && it.action in SWITCH_ACTIONS } -> listOf(
-            onCard,
+        card is GridCard && card.items.any { it is ActionItem && it.action in SWITCH_ACTIONS } -> common + listOf(
             target(stringResource(R.string.color_of_switch_on), style.switchOnColor) { copy(switchOnColor = it) },
             target(stringResource(R.string.color_of_switch_off), style.switchOffColor) { copy(switchOffColor = it) },
         )
-        card is SystemCard && card.kind == SystemKind.BATTERY -> listOf(
-            onCard,
+        card is SystemCard && card.kind == SystemKind.BATTERY -> common + listOf(
             target(
                 stringResource(R.string.color_of_battery),
                 style.batteryColor,
@@ -506,17 +526,15 @@ private fun ColorOptions(
                 R.string.color_follow_theme,
             ) { copy(batteryLowColor = it) },
         )
-        else -> listOf(onCard)
+        else -> common
     }
-    val target = state.colorTarget.coerceAtMost(targets.lastIndex)
+    // The one picked last may be gone, with the title or the names under the icons.
+    val picked = targets.find { it.name == state.colorTarget } ?: targets.first()
     if (targets.size > 1) {
-        Chips { targets.forEachIndexed { i, it -> OptionChip(it.name, i == target) { state.colorTarget = i } } }
+        Chips { targets.forEach { OptionChip(it.name, it == picked) { state.colorTarget = it.name } } }
     }
     // Each starts at its own color in the library.
-    key(target) {
-        val picked = targets[target]
-        ColorChoice(title = null, picked.color, onEditAccent, picked.none, picked.onPick)
-    }
+    key(picked.name) { ColorChoice(title = null, picked.color, onEditAccent, picked.none, picked.onPick) }
 }
 
 /** A name on the left and [chips] on the right, or in the rows below it where they don't fit. */

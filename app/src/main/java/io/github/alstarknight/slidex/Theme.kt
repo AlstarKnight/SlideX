@@ -128,6 +128,26 @@ fun libraryBrush(value: String?): Brush? {
     return remember(color) { color?.brush() }
 }
 
+/** The [content] with all its texts in this [color], small grey ones too. Without one they stay as they are. */
+@Composable
+fun TextsIn(color: Accent?, content: @Composable () -> Unit) {
+    if (color == null) return content()
+    val typography = MaterialTheme.typography
+    val colored = remember(color, typography) {
+        // Only a gradient holds against the color a text asks for, such as grey, so a single color is made one.
+        val brush = (if (color.isGradient) color else Accent(color.colors + color.colors)).brush()
+        typography.copy(
+            headlineMedium = typography.headlineMedium.copy(brush = brush),
+            titleMedium = typography.titleMedium.copy(brush = brush),
+            bodyLarge = typography.bodyLarge.copy(brush = brush),
+            bodyMedium = typography.bodyMedium.copy(brush = brush),
+            bodySmall = typography.bodySmall.copy(brush = brush),
+            labelMedium = typography.labelMedium.copy(brush = brush),
+        )
+    }
+    MaterialTheme(typography = colored, content = content)
+}
+
 /** The look inside a card with its own [style]: its padding, names and switches, else these. */
 fun Appearance.forCard(style: CardStyle): Appearance = copy(
     cardPaddingDp = style.paddingDp?.coerceIn(CARD_PADDING_RANGE) ?: cardPaddingDp,
@@ -216,7 +236,7 @@ fun AccentTheme(accent: String, dark: Boolean, on: Accent? = null, content: @Com
  * dark of its own takes whichever reads on the picture, and with [Appearance.accentFromPicture] the picture's color.
  * Text and icons outside a card take the page's text color, since the page may be dark while the settings are light
  * or the other way round, or one that reads on the background color set in the settings; what has other colors there
- * goes in [OnColor] with [LocalPageColor].
+ * goes in [OnColor] with [LocalPageColor], and a card in [OnCard].
  */
 @Composable
 fun PageTheme(style: PageStyle, base: ThemeExtras, content: @Composable () -> Unit) {
@@ -228,20 +248,52 @@ fun PageTheme(style: PageStyle, base: ThemeExtras, content: @Composable () -> Un
     AccentTheme(style.ownAccent ?: pictureAccent ?: base.accent, dark) {
         val color = libraryColor(background)
         val text = color?.let(::contentColorOn) ?: MaterialTheme.colorScheme.onSurface
-        CompositionLocalProvider(LocalContentColor provides text, LocalPageColor provides color, content = content)
+        val behind = (picture?.luminance ?: color?.luminance)?.let(::greyOf)
+            ?: (if (dark) DARK_GREYS else LIGHT_GREYS).page
+        CompositionLocalProvider(
+            LocalContentColor provides text,
+            LocalPageColor provides color,
+            LocalBehindCards provides behind,
+            content = content,
+        )
     }
 }
 
 /** The background color set in the settings, behind what is on the page but not on a card. */
 val LocalPageColor = staticCompositionLocalOf<Accent?> { null }
 
-/** The theme on a [color] of the page's or a card's own: light or dark, whichever reads on it. Without one it stays. */
+/** What is seen through a card that lets the page through: a grey (0xRRGGBB) as light as the page or its picture. */
+private val LocalBehindCards = staticCompositionLocalOf { LIGHT_GREYS.page }
+
+/** The theme on a [color] of the page's own: light or dark, whichever reads on it. Without one it stays. */
 @Composable
 fun OnColor(color: Accent?, content: @Composable () -> Unit) {
     if (color == null) {
         content()
     } else {
         AccentTheme(LocalThemeExtras.current.accent, dark = contentColorOn(color) == Color.White, on = color, content)
+    }
+}
+
+/**
+ * The theme on a card of this [color], or of the theme's own color without one: light or dark, whichever reads on it.
+ * On a card that is see-through, only [opacity] times as opaque, that goes by what is seen of it and the page together.
+ */
+@Composable
+fun OnCard(color: Accent?, opacity: Float, content: @Composable () -> Unit) {
+    val theme = LocalThemeExtras.current
+    val card = color ?: Accent(listOf((if (theme.dark) DARK_GREYS else LIGHT_GREYS).card))
+    val seen = card.over(LocalBehindCards.current, opacity)
+    val dark = isTextWhite(card, seen, white = if (color == null) theme.dark else contentColorOn(color) == Color.White)
+    val colors = MaterialTheme.colorScheme
+    when {
+        color != null || dark != theme.dark -> AccentTheme(theme.accent, dark, on = seen, content)
+        Accent(listOf(colors.onSurfaceVariant.toArgb() and 0xFFFFFF)).readsOn(seen, 4.5) -> content()
+        // Only the small grey text changes, as it could not be read.
+        else -> MaterialTheme(
+            remember(colors) { colors.copy(onSurfaceVariant = colors.onSurface.copy(alpha = 0.8f)) },
+            content = content,
+        )
     }
 }
 

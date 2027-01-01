@@ -136,15 +136,17 @@ class CardSheetTest : UiTest() {
         val textLayout =
             listOf(R.string.card_width, R.string.card_height, R.string.text_card_background, R.string.card_padding)
         val textOnCardLayout = textLayout.dropLast(1) + corners
-        val switchColors = listOf(R.string.color_of_card, R.string.color_of_switch_on, R.string.color_of_switch_off)
+        val noTexts = listOf(R.string.color_of_card, R.string.color_of_title)
+        val colors = noTexts + R.string.color_of_text
+        val switchColors = colors + listOf(R.string.color_of_switch_on, R.string.color_of_switch_off)
         val wifi = ActionItem("无线", Action.WIFI)
         val expected = listOf<Pair<Card, Map<CardTab, List<Int>>>>(
             GridCard("grid", "图标卡片", icons(2)) to
-                mapOf(CardTab.ICONS to icons, CardTab.LAYOUT to layout, CardTab.COLORS to listOf()),
+                mapOf(CardTab.ICONS to icons, CardTab.LAYOUT to layout, CardTab.COLORS to colors),
             GridCard("switches", "开关卡片", listOf(wifi)) to
                 mapOf(CardTab.ICONS to icons, CardTab.LAYOUT to layout, CardTab.COLORS to switchColors),
             UsageCard("usage", "常用应用", UsageKind.FREQUENT) to
-                mapOf(CardTab.ICONS to usageIcons, CardTab.LAYOUT to layout, CardTab.COLORS to listOf()),
+                mapOf(CardTab.ICONS to usageIcons, CardTab.LAYOUT to layout, CardTab.COLORS to colors),
             TextCard("text", "文字卡片", "早点睡") to mapOf(
                 CardTab.TEXT to listOf(R.string.text_size, R.string.text_style),
                 CardTab.LAYOUT to textLayout,
@@ -155,17 +157,21 @@ class CardSheetTest : UiTest() {
                 CardTab.LAYOUT to textOnCardLayout,
                 CardTab.COLORS to listOf(R.string.color_of_text, R.string.color_of_card),
             ),
-            NoteCard("note", "便签卡片") to mapOf(CardTab.LAYOUT to tallLayout, CardTab.COLORS to listOf()),
+            NoteCard("note", "便签卡片") to mapOf(CardTab.LAYOUT to tallLayout, CardTab.COLORS to colors),
             WidgetCard("widget", "小部件", widgetId = 7) to
-                mapOf(CardTab.LAYOUT to tallLayout, CardTab.COLORS to listOf()),
-            HitokotoCard("hitokoto", "一言") to mapOf(CardTab.LAYOUT to layout, CardTab.COLORS to listOf()),
+                mapOf(CardTab.LAYOUT to tallLayout, CardTab.COLORS to noTexts),
+            HitokotoCard("hitokoto", "一言") to mapOf(CardTab.LAYOUT to layout, CardTab.COLORS to colors),
             SystemCard("battery", "电量", SystemKind.BATTERY) to mapOf(
                 CardTab.LAYOUT to layout,
-                CardTab.COLORS to listOf(R.string.color_of_card, R.string.color_of_battery),
+                CardTab.COLORS to colors + R.string.color_of_battery,
             ),
+            SystemCard("brightness", "亮度", SystemKind.BRIGHTNESS) to
+                mapOf(CardTab.LAYOUT to layout, CardTab.COLORS to noTexts),
             SystemCard("volume", "音量", SystemKind.VOLUME) to
-                mapOf(CardTab.LAYOUT to layout, CardTab.COLORS to listOf()),
-            ScreenTimeCard("time", "今日使用") to mapOf(CardTab.LAYOUT to layout, CardTab.COLORS to listOf()),
+                mapOf(CardTab.LAYOUT to layout, CardTab.COLORS to colors),
+            SystemCard("storage", "内存", SystemKind.STORAGE) to
+                mapOf(CardTab.LAYOUT to layout, CardTab.COLORS to colors),
+            ScreenTimeCard("time", "今日使用") to mapOf(CardTab.LAYOUT to layout, CardTab.COLORS to colors),
         )
         HitokotoCache.put(Hitokoto("山重水复疑无路"), System.currentTimeMillis())
         open(*expected.map { it.first }.toTypedArray())
@@ -211,6 +217,8 @@ class CardSheetTest : UiTest() {
         flip(R.string.card_show_labels)
         assertEquals(false, card().showLabels)
         assertEquals("the size of names that are not shown", false, has(R.string.card_label_size))
+        showTab(CardTab.COLORS)
+        assertEquals("the color of names that are not shown", false, has(R.string.color_of_text))
     }
 
     @Test
@@ -374,16 +382,36 @@ class CardSheetTest : UiTest() {
         open(switches, SystemCard("b", "电量", SystemKind.BATTERY))
         editCard("开关")
         showTab(CardTab.COLORS)
-        tap(R.string.color_of_switch_off)
+        tap(R.string.color_of_text)
         // What is open stays open.
         compose.onAllNodes(hasText("开关")).onFirst().performTouchInput { longClick() }
         waitForIdle()
-        button(text(R.string.color_of_switch_off)).assertIsSelected()
+        button(text(R.string.color_of_text)).assertIsSelected()
         tapInSheet(R.string.card_rename)
         compose.onNodeWithText("电量").performClick()
         waitForIdle()
         assertEquals("not its name", 0, compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size)
         showTab(CardTab.COLORS)
+        button(text(R.string.color_of_card)).assertIsSelected()
+    }
+
+    @Test
+    fun whatIsNotShownHasNoColor() {
+        open(GridCard("a", "开关", listOf(ActionItem("无线", Action.WIFI))))
+        editCard("开关")
+        showTab(CardTab.COLORS)
+        tap(R.string.color_of_switch_on)
+        showTab(CardTab.LAYOUT)
+        flip(R.string.card_show_title)
+        showTab(CardTab.COLORS)
+        assertEquals(false, has(R.string.color_of_title))
+        // The same one is picked, although it is at another place now.
+        button(text(R.string.color_of_switch_on)).assertIsSelected()
+        tap(R.string.color_of_text)
+        showTab(CardTab.ICONS)
+        flip(R.string.card_show_labels)
+        showTab(CardTab.COLORS)
+        assertEquals(false, has(R.string.color_of_text))
         button(text(R.string.color_of_card)).assertIsSelected()
     }
 
@@ -728,6 +756,14 @@ class CardSheetTest : UiTest() {
     }
 
     @Test
+    fun aLongPressBesideTheTitleOpensThem() {
+        open(SystemCard("a", "电量", SystemKind.BATTERY))
+        compose.onNodeWithText("电量").performTouchInput { longClick(Offset(width + 100.dp.toPx(), centerY)) }
+        waitForIdle()
+        assertTrue(settingsOpen)
+    }
+
+    @Test
     fun aLongPressOnWhatHasNoTitleOpensThem() {
         HitokotoCache.put(Hitokoto("山重水复疑无路"), System.currentTimeMillis())
         open(HitokotoCard("a", "一言", showTitle = false))
@@ -763,8 +799,9 @@ class CardSheetTest : UiTest() {
             R.string.card_columns, R.string.card_rows, R.string.card_show_labels, R.string.card_label_size,
             R.string.card_column_gap, R.string.card_row_gap, R.string.text_size, R.string.text_style,
             R.string.card_width, R.string.card_height, R.string.card_show_title, R.string.text_card_background,
-            R.string.card_radius, R.string.card_padding, R.string.color_of_card, R.string.color_of_text,
-            R.string.color_of_switch_on, R.string.color_of_switch_off, R.string.color_of_battery,
+            R.string.card_radius, R.string.card_padding, R.string.color_of_card, R.string.color_of_title,
+            R.string.color_of_text, R.string.color_of_switch_on, R.string.color_of_switch_off,
+            R.string.color_of_battery,
         )
     }
 }
