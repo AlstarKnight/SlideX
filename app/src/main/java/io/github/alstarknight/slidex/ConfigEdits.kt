@@ -44,12 +44,15 @@ fun PanelConfig.addCard(pageIndex: Int, card: Card): PanelConfig =
 fun PanelConfig.removeCard(cardId: String): PanelConfig =
     copy(pages = pages.map { page -> page.copy(cards = page.cards.filterNot { it.id == cardId }) })
 
-/** Moves a card up (negative offset) or down within its page. */
-fun PanelConfig.moveCard(cardId: String, offset: Int): PanelConfig =
-    copy(pages = pages.map { page ->
-        val index = page.cards.indexOfFirst { it.id == cardId }
-        if (index < 0) page else page.copy(cards = page.cards.move(index, index + offset))
+/** Moves a card to the place [index] on the page at [pageIndex], its own or another one. */
+fun PanelConfig.moveCard(cardId: String, pageIndex: Int, index: Int): PanelConfig {
+    val card = pages.firstNotNullOfOrNull { page -> page.cards.firstOrNull { it.id == cardId } } ?: return this
+    if (pageIndex !in pages.indices) return this
+    return copy(pages = pages.mapIndexed { i, page ->
+        val others = page.cards - card
+        page.copy(cards = if (i == pageIndex) others.take(index) + card + others.drop(index) else others)
     })
+}
 
 fun PanelConfig.renameCard(cardId: String, title: String): PanelConfig = mapCard(cardId) {
     when (it) {

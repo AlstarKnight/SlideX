@@ -57,10 +57,22 @@ class ConfigTest {
     fun cardsCanBeAddedMovedRenamedAndRemoved() {
         val added = config.addCard(1, NoteCard("m", "新"))
         assertEquals(listOf(NoteCard("m", "新")), added.pages[1].cards)
-        assertEquals(listOf(note, grid), config.moveCard("g", 1).pages[0].cards)
-        assertEquals(config, config.moveCard("g", -1))
+        assertEquals(listOf(listOf(note, grid), emptyList()), config.moveCard("g", 0, 1).pages.map { it.cards })
+        assertEquals(config, config.moveCard("g", 0, 0))
         assertEquals("工具", config.renameCard("g", "工具").pages[0].cards[0].title)
         assertEquals(listOf(note), config.removeCard("g").pages[0].cards)
+    }
+
+    @Test
+    fun cardsCanBeMovedToOtherPages() {
+        val other = NoteCard("m", "另一页")
+        val full = config.addCard(1, other)
+        fun cardsAfter(id: String, page: Int, index: Int) = full.moveCard(id, page, index).pages.map { it.cards }
+        assertEquals(listOf(listOf(note), listOf(grid, other)), cardsAfter("g", 1, 0))
+        assertEquals(listOf(listOf(note), listOf(other, grid)), cardsAfter("g", 1, 1))
+        assertEquals(listOf(listOf(grid, other, note), emptyList()), cardsAfter("m", 0, 1))
+        assertEquals(full, full.moveCard("g", 2, 0))
+        assertEquals(full, full.moveCard("x", 1, 0))
     }
 
     @Test

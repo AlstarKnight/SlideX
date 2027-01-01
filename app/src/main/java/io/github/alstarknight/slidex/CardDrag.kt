@@ -1,40 +1,51 @@
 package io.github.alstarknight.slidex
 
-import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import kotlin.math.abs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 /**
- * A card being dragged by its handle in a page's list. While the drag lasts the page shows its cards in [order], and
- * once a frame [settle] moves the dragged card to the place nearest to the finger.
+ * A card being dragged by its handle, on its page and over to the pages beside it. While the drag lasts the pages show
+ * their cards as in [preview], and once a frame [settle] moves the dragged card to the place nearest to the finger.
  */
 @Stable
-class CardDrag(private val list: LazyListState) {
+class CardDrag(
+    private val store: ConfigStore,
+    private val pager: PagerState,
+    private val edges: EdgeScroll,
+    private val scope: CoroutineScope,
+) {
     var cardId by mutableStateOf<String?>(null)
         private set
 
-    /** Card ids in the order shown while dragging. */
-    var order by mutableStateOf(emptyList<String>())
-        private set
+    /** The page the card is on now, and the ids of the cards there in the order shown. */
+    private var page by mutableIntStateOf(0)
+    private var order by mutableStateOf(emptyList<String>())
+    private val list get() = edges.list(page)
 
-    private var startIndex = 0
-    private var startTop = 0
     private var size = 0
-    private var moved by mutableFloatStateOf(0f)
 
-    /** Where the top of the dragged card is drawn, in the list's own coordinates. */
-    private val top get() = startTop + moved
+    /** How far from the top of the card the finger holds it. */
+    private var grip = 0f
+
+    /** Where the top of the dragged card is drawn, in the list's own coordinates, which are the same on every page. */
+    private val top get() = edges.finger.y - grip
 
     /** Where its place in the list is, in the same coordinates; the list tells that only while it is on the screen. */
     private var placeTop by mutableFloatStateOf(0f)
@@ -44,23 +55,65 @@ class CardDrag(private val list: LazyListState) {
         .onPlaced { placeTop = it.positionInParent().y + list.layoutInfo.viewportStartOffset }
         .graphicsLayer { translationY = top - placeTop }
 
-    fun start(id: String, ids: List<String>) {
-        val info = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == id } ?: return
-        startTop = info.offset
-        placeTop = info.offset.toFloat()
-        size = info.size
-        startIndex = ids.indexOf(id)
-        cardId = id
-        order = ids
-        moved = 0f
+    /**
+     * Goes on what holds the pages. A card that is picked up is followed here to where it is let go, since its handle
+     * goes away with the page it was on.
+     */
+    val followFinger = Modifier.pointerInput(this) {
+        awaitPointerEventScope {
+            while (true) {
+                val changes = awaitPointerEvent(PointerEventPass.Initial).changes
+                if (cardId == null) continue
+                // Nothing takes a touch before this, but one that Android takes back comes already taken.
+                val cancelled = changes.any { it.isConsumed }
+                changes.forEach { it.consume() }
+                if (changes.none { it.id == edges.pointer && it.pressed }) {
+                    if (!cancelled) drop()
+                    cardId = null
+                }
+            }
+        }
     }
 
-    fun drag(dy: Float) {
-        moved += dy
+    private fun cardsOn(page: Int) = store.config.value.pages[page].cards.map { it.id }
+
+    /** Picks up the card [id] on the page at [pageIndex] with the finger where it is. */
+    fun start(id: String, pageIndex: Int) {
+        val info = edges.list(pageIndex).layoutInfo.visibleItemsInfo.firstOrNull { it.key == id } ?: return
+        page = pageIndex
+        order = cardsOn(pageIndex)
+        size = info.size
+        grip = edges.finger.y - info.offset
+        placeTop = info.offset.toFloat()
+        cardId = id
+    }
+
+    /** Runs while a card is dragged. */
+    suspend fun run() = edges.whileDragging(::canScroll, ::goToPage) { settle() }
+
+    /** [config] with the dragged card where it would be if it was let go now. */
+    fun preview(config: PanelConfig): PanelConfig = cardId?.let { config.moveCard(it, page, order.indexOf(it)) } ?: config
+
+    private fun drop() {
+        settle()
+        store.update(::preview)
+    }
+
+    /** Takes the card to the page on the left (-1) or right (1), if there is one. */
+    private fun goToPage(side: Int) {
+        val id = cardId ?: return
+        if (page + side !in store.config.value.pages.indices) return
+        page += side
+        // It starts out in sight there, and from there it goes to where the finger is.
+        val others = cardsOn(page) - id
+        val index = list.firstVisibleItemIndex.coerceAtMost(others.size)
+        list.requestScrollToItem(index)
+        order = others.toMutableList().apply { add(index, id) }
+        scope.launch { pager.animateScrollToPage(page) }
     }
 
     /** Moves the dragged card to the place nearest to where it is drawn, among the cards on the screen. */
-    fun settle() {
+    private fun settle() {
         val id = cardId ?: return
         val info = list.layoutInfo
         // Only the cards have their ids for keys, not what follows them on the page.
@@ -83,29 +136,15 @@ class CardDrag(private val list: LazyListState) {
     }
 
     /** Whether scrolling can take the dragged card any further; what follows the last card on a page is no place. */
-    fun canScroll(down: Boolean): Boolean {
+    private fun canScroll(down: Boolean): Boolean {
         val id = cardId ?: return false
         if (!down || id != order.last()) return true
         val place = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == id }
         return if (place != null) place.offset > top else list.firstVisibleItemIndex < order.size
     }
-
-    /** Ends the drag; returns the dragged card's id and how many places it moved, or null when nothing was dragged. */
-    fun end(): Pair<String, Int>? {
-        val id = cardId ?: return null
-        settle()
-        val result = id to order.indexOf(id) - startIndex
-        cancel()
-        return result
-    }
-
-    fun cancel() {
-        cardId = null
-        order = emptyList()
-    }
 }
 
-/** Keeps the list item it is in while its place is off the screen; the drag of a card would end with its item. */
+/** Keeps the list item it is in while its place is off the screen; a dragged card would go away with its item. */
 @Composable
 fun KeepItem() {
     val item = LocalPinnableContainer.current
