@@ -2,7 +2,9 @@ package io.github.alstarknight.slidex
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnySibling
@@ -148,6 +150,36 @@ class PanelEditTest : UiTest() {
         tap(R.string.action_lock_screen)
         tap(text(R.string.add_selected, 2))
         assertEquals(listOf(maps, ActionItem(text(R.string.action_lock_screen), Action.LOCK_SCREEN)), items())
+    }
+
+    @Test
+    fun whatACardHasCannotBeAddedToItAgain() {
+        val maps = installApp("地图", "com.example.maps")
+        val music = installApp("音乐", "com.example.music")
+        val lock = ActionItem("锁", Action.LOCK_SCREEN)
+        val home = LinkItem("主页", "https://example.com")
+        showCards(GridCard("a", "常用", listOf(maps.copy(label = "导航"), lock, home)))
+        openPanel()
+        editCard("常用")
+        tap(R.string.item_add)
+        waitForText("地图")
+        fun row(label: String) = compose.onNode(hasText(label) and hasText(text(R.string.item_added)))
+        row("地图").assertIsDisplayed().assertHasNoClickAction()
+        row("音乐").assertDoesNotExist()
+        tap("音乐")
+        tap(R.string.add_tab_actions)
+        row(text(R.string.action_lock_screen)).assertIsDisplayed().assertHasNoClickAction()
+        tap(R.string.add_tab_link)
+        compose.onNode(hasSetTextAction() and hasText(text(R.string.link_label))).performTextReplacement("同一个")
+        val address = compose.onNode(hasSetTextAction() and hasText(text(R.string.link_uri)))
+        val add = compose.onAllNodes(hasText(text(R.string.item_add)) and hasClickAction()).onLast()
+        address.performTextReplacement("https://example.com/2")
+        add.assertIsEnabled()
+        address.performTextReplacement(home.uri)
+        add.assertIsNotEnabled()
+        compose.onNodeWithText(text(R.string.link_added)).assertIsDisplayed()
+        tap(text(R.string.add_selected, 1))
+        assertEquals(listOf(maps.copy(label = "导航"), lock, home, music), items())
     }
 
     @Test

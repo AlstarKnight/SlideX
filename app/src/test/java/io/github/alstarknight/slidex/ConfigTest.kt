@@ -78,6 +78,19 @@ class ConfigTest {
     }
 
     @Test
+    fun aGridTakesEveryItemOnlyOnce() {
+        fun itemsAfter(vararg added: Item) = (config.addItems("g", added.toList()).pages[0].cards[0] as GridCard).items
+        val sameApp = AppItem("WeChat", "com.tencent.mm", "com.tencent.mm.ui.LauncherUI")
+        val otherScreen = AppItem("微信", "com.tencent.mm", "com.tencent.mm.ui.Other")
+        assertEquals(grid.items, itemsAfter(sameApp, grid.items[1], ActionItem("Lock", Action.LOCK_SCREEN)))
+        assertEquals(grid.items + otherScreen, itemsAfter(otherScreen, otherScreen.copy(label = "同一个")))
+        // What was added twice before stays as it is, and other cards are not limited by this one.
+        val twice = PanelConfig(pages = listOf(Page(listOf(grid.copy(items = listOf(sameApp, sameApp)), GridCard("h", "")))))
+        val after = twice.addItems("g", listOf(otherScreen)).addItems("h", listOf(sameApp)).pages[0].cards
+        assertEquals(listOf(listOf(sameApp, sameApp, otherScreen), listOf(sameApp)), after.map { (it as GridCard).items })
+    }
+
+    @Test
     fun gridItemsCanBeRenamed() {
         val renamed = config.renameItem("g", 1, "支付宝扫码").pages[0].cards[0] as GridCard
         assertEquals(listOf("微信", "支付宝扫码", "锁屏"), renamed.items.map { it.label })

@@ -295,6 +295,14 @@ data class LinkItem(override val label: String, val uri: String) : Item
 @SerialName("action")
 data class ActionItem(override val label: String, val action: Action) : Item
 
+/** What the item opens or does, whatever it is called. */
+val Item.target: Any
+    get() = when (this) {
+        is AppItem -> packageName to activityName
+        is LinkItem -> uri
+        is ActionItem -> action
+    }
+
 @Serializable
 enum class Action {
     NOTIFICATIONS,

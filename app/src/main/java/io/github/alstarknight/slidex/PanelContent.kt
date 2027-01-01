@@ -369,11 +369,11 @@ fun PanelContent(
                     addingToCard = null
                 },
                 onDismiss = { addingToCard = null },
+                inCard = config.gridCard(cardId)?.items.orEmpty(),
             )
         }
         renamingItem?.let { (cardId, index) ->
-            val card = config.pages.flatMap { it.cards }.firstOrNull { it.id == cardId } as? GridCard
-            val item = card?.items?.getOrNull(index)
+            val item = config.gridCard(cardId)?.items?.getOrNull(index)
             if (item != null) {
                 RenameItemDialog(
                     label = item.label,

@@ -145,8 +145,11 @@ fun PanelConfig.setUsageRows(cardId: String, rows: Int): PanelConfig = mapCard(c
     if (it is UsageCard) it.copy(rows = rows.coerceIn(USAGE_ROW_RANGE)) else it
 }
 
-fun PanelConfig.addItems(cardId: String, items: List<Item>): PanelConfig = mapCard(cardId) {
-    if (it is GridCard) it.copy(items = it.items + items) else it
+/** Adds [items] to a grid card, but none that opens or does what one in the card already does. */
+fun PanelConfig.addItems(cardId: String, items: List<Item>): PanelConfig = mapCard(cardId) { card ->
+    if (card !is GridCard) return@mapCard card
+    val targets = card.items.mapTo(mutableSetOf()) { it.target }
+    card.copy(items = card.items + items.filter { targets.add(it.target) })
 }
 
 /** Moves the icon at [from] to [to] within a grid card. */
@@ -182,6 +185,9 @@ fun PanelConfig.setNoteText(cardId: String, text: String): PanelConfig = mapCard
 fun PanelConfig.updateTextCard(cardId: String, transform: (TextCard) -> TextCard): PanelConfig = mapCard(cardId) {
     if (it is TextCard) transform(it).let { card -> card.copy(textSize = card.textSize.coerceIn(TEXT_SIZE_RANGE)) } else it
 }
+
+fun PanelConfig.gridCard(cardId: String): GridCard? =
+    pages.firstNotNullOfOrNull { page -> page.cards.firstOrNull { it.id == cardId } } as? GridCard
 
 private fun PanelConfig.mapCard(cardId: String, transform: (Card) -> Card): PanelConfig =
     copy(pages = pages.map { page -> page.copy(cards = page.cards.map { if (it.id == cardId) transform(it) else it }) })

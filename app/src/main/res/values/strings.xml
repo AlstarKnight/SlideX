@@ -288,6 +288,7 @@
     <string name="card_columns_fewer">减少</string>
     <string name="card_columns_more">增加</string>
     <string name="item_add">添加</string>
+    <string name="item_added">已添加</string>
     <string name="item_remove">移除</string>
     <string name="item_rename">图标名称</string>
     <string name="note_placeholder">点击可输入便签</string>
@@ -334,6 +335,7 @@
     <string name="link_label">名称</string>
     <string name="link_uri">网址或 URI</string>
     <string name="link_uri_hint">支持 https://、tel:（拨号）、应用 Scheme（如 alipays://）和 intent: URI</string>
+    <string name="link_added">这张卡片里已经有这个链接了</string>
 
     <string name="action_group_shortcuts">快捷操作</string>
     <string name="action_group_switches">开关</string>
