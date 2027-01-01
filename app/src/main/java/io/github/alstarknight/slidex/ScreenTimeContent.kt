@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,7 +65,14 @@ fun ScreenTimeContent(onLaunch: (Item) -> Unit, onClose: () -> Unit) {
                 ItemIcon(app, 32.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row {
-                        Text(app.label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            app.label,
+                            Modifier
+                                .weight(1f)
+                                .wrapContentWidth(Alignment.Start),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                         Text(durationText(time), color = hintColor, style = MaterialTheme.typography.bodySmall)
                     }
                     AccentBar(progress = time.toFloat() / longest)

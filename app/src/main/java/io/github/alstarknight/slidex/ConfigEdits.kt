@@ -189,8 +189,10 @@ fun PanelConfig.updateTextCard(cardId: String, transform: (TextCard) -> TextCard
     if (it is TextCard) transform(it).let { card -> card.copy(textSize = card.textSize.coerceIn(TEXT_SIZE_RANGE)) } else it
 }
 
-fun PanelConfig.gridCard(cardId: String): GridCard? =
-    pages.firstNotNullOfOrNull { page -> page.cards.firstOrNull { it.id == cardId } } as? GridCard
+fun PanelConfig.card(cardId: String): Card? =
+    pages.firstNotNullOfOrNull { page -> page.cards.firstOrNull { it.id == cardId } }
+
+fun PanelConfig.gridCard(cardId: String): GridCard? = card(cardId) as? GridCard
 
 private fun PanelConfig.mapCard(cardId: String, transform: (Card) -> Card): PanelConfig =
     copy(pages = pages.map { page -> page.copy(cards = page.cards.map { if (it.id == cardId) transform(it) else it }) })

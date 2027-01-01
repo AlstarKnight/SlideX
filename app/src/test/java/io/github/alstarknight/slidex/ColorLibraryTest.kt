@@ -171,6 +171,55 @@ class ColorLibraryTest {
     }
 
     @Test
+    fun aSeeThroughColorIsSeenTogetherWithWhatIsBehindIt() {
+        val gradient = Accent(listOf(0x000000, 0xFFFFFF), listOf(20, 80), angle = 90)
+        assertEquals(gradient, gradient.over(0x123456, 1f))
+        assertEquals(gradient.copy(colors = listOf(0x7F7F7F, 0xFFFFFF)), gradient.over(0xFFFFFF, 0.5f))
+        assertEquals(gradient.copy(colors = listOf(0x123456, 0x123456)), gradient.over(0x123456, 0f))
+    }
+
+    @Test
+    fun aGreyIsAsLightAsItIsMadeFor() {
+        for (level in 0..255) assertEquals(level * 0x010101, greyOf(luminance(level * 0x010101)))
+    }
+
+    @Test
+    fun textOnASeeThroughCardGoesByWhatIsSeen() {
+        /** The transparencies at which the text on a card of the color [name] is white. */
+        fun white(name: String, page: Int): List<Int> {
+            val card = Accent.parse(allBuiltIn.first { it.name == name }.value)!!
+            val onOpaque = contentColorOn(card) == Color.White
+            return (0..100 step 10).filter { isTextWhite(card, card.over(page, 1f - it / 100f), onOpaque) }
+        }
+        val all = (0..100 step 10).toList()
+        // A dark page lets white text stay, and a light one dark text.
+        for (name in listOf("紫色", "黄色", "夜空", "星空")) assertEquals(name, all, white(name, DARK_GREYS.page))
+        for (name in listOf("浅蓝", "樱花", "紫金")) assertEquals(name, emptyList<Int>(), white(name, LIGHT_GREYS.page))
+        // The other way round the text changes once, sooner on a color that is closer to the page.
+        assertEquals(listOf(0), white("黄色", LIGHT_GREYS.page))
+        assertEquals(listOf(0, 10, 20), white("紫色", LIGHT_GREYS.page))
+        assertEquals(listOf(0, 10, 20, 30, 40, 50), white("夜空", LIGHT_GREYS.page))
+        assertEquals(listOf(50, 60, 70, 80, 90, 100), white("浅蓝", DARK_GREYS.page))
+    }
+
+    @Test
+    fun textOnASeeThroughCardCanBeReadInEveryColor() {
+        for (color in allBuiltIn) {
+            val card = Accent.parse(color.value)!!
+            val onOpaque = contentColorOn(card) == Color.White
+            for (page in 0..255 step 15) {
+                for (transparency in 0..100 step 5) {
+                    val seen = card.over(page * 0x010101, 1f - transparency / 100f)
+                    val white = isTextWhite(card, seen, onOpaque)
+                    val contrast = contrast(if (white) 0xFFFFFF else 0x1C1C1F, greyOf(seen.luminance))
+                    assertTrue("${color.name}, page $page, $transparency%: $contrast", contrast > 2.5)
+                    if (transparency == 0) assertEquals(color.name, onOpaque, white)
+                }
+            }
+        }
+    }
+
+    @Test
     fun oldPresetsBecomeColors() {
         assertEquals(ColorLibrary.DEFAULT, ColorLibrary.legacy(ThemePreset.STARRY))
         assertEquals(ColorLibrary.WALLPAPER, ColorLibrary.legacy(ThemePreset.MATERIAL))
