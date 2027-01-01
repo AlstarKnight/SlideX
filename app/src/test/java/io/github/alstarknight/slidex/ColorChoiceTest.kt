@@ -1,25 +1,18 @@
 package io.github.alstarknight.slidex
 
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Color
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.SemanticsNodeInteractionCollection
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.roundToIntRect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -35,20 +28,14 @@ class ColorChoiceTest : UiTest() {
         (ColorLibrary.SOLIDS + ColorLibrary.GRADIENTS + ColorLibrary.RAINBOWS + ColorLibrary.MATERIALS)
             .first { it.name == name }.value
 
-    private fun editCard(title: String) {
-        compose.onNodeWithText(title).performTouchInput { longClick() }
-        waitForIdle()
+    /** Opens the colors in the settings of the card that shows [text]. */
+    private fun editColors(text: String) {
+        editCard(text)
+        showTab(CardTab.COLORS)
     }
-
-    private fun finishEditing() {
-        compose.onAllNodes(hasContentDescription(text(R.string.edit_done))).onLast().performClick()
-        waitForIdle()
-    }
-
-    private val isTab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
 
     /** Shows another [group] of colors in one of the color choices on the screen, counted from the top. */
-    private fun showGroup(choice: Int, group: Int) {
+    private fun showGroup(group: Int, choice: Int = 0) {
         compose.onAllNodes(hasText(text(group)) and isTab)[choice].performClick()
         waitForIdle()
     }
@@ -60,12 +47,6 @@ class ColorChoiceTest : UiTest() {
     private fun pick(name: String) {
         swatches(name).onLast().performClick()
         waitForIdle()
-    }
-
-    /** What the panel looks like. */
-    private fun picture(): Bitmap {
-        val view = panel!!
-        return Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
     }
 
     /** The most colorful pixel in part of the picture. */
@@ -85,8 +66,8 @@ class ColorChoiceTest : UiTest() {
     fun aTextTakesAGradientThatRunsOverIt() {
         showCards(TextCard("a", "文字", "早上好", textSize = 28))
         openPanel()
-        editCard("早上好")
-        showGroup(0, R.string.accent_group_rainbow)
+        editColors("早上好")
+        showGroup(R.string.accent_group_rainbow)
         pick("彩虹")
         assertEquals(color("彩虹"), (cards().single() as TextCard).color)
         finishEditing()
@@ -103,20 +84,24 @@ class ColorChoiceTest : UiTest() {
     fun cardsAndSwitchesTakeColorsOfEveryKind() {
         showCards(GridCard("a", "常用", switches))
         openPanel()
-        editCard("常用")
-        showGroup(0, R.string.accent_group_gradient)
+        editColors("常用")
+        showGroup(R.string.accent_group_gradient)
         pick("霓虹")
-        showGroup(1, R.string.accent_group_rainbow)
+        tap(R.string.color_of_switch_on)
+        showGroup(R.string.accent_group_rainbow)
         pick("棉花糖")
-        showGroup(2, R.string.accent_group_material)
+        tap(R.string.color_of_switch_off)
+        showGroup(R.string.accent_group_material)
         pick("欧泊")
         val style = cards().single().style
         assertEquals(
             listOf("霓虹", "棉花糖", "欧泊").map(::color),
             listOf(style.color, style.switchOnColor, style.switchOffColor),
         )
-        // The chip before the colors goes back to the look of the other cards.
-        swatches(text(R.string.style_default))[0].performClick()
+        // Each shows its own color, and the chip before the colors goes back to the look of the other cards.
+        tap(R.string.color_of_card)
+        swatches("霓虹").assertCountEquals(1).onFirst().assertIsSelected()
+        tap(R.string.style_default)
         assertNull(cards().single().style.color)
     }
 
@@ -124,10 +109,12 @@ class ColorChoiceTest : UiTest() {
     fun theBatteryBarTakesAGradient() {
         showCards(SystemCard("a", "电量", SystemKind.BATTERY))
         openPanel()
-        editCard("电量")
-        showGroup(1, R.string.accent_group_rainbow)
+        editColors("电量")
+        tap(R.string.color_of_battery)
+        showGroup(R.string.accent_group_rainbow)
         pick("彩虹")
-        showGroup(2, R.string.accent_group_material)
+        tap(text(R.string.color_of_low_battery, LOW_BATTERY_PERCENT))
+        showGroup(R.string.accent_group_material)
         pick("欧泊")
         assertEquals(color("彩虹"), cards().single().style.batteryColor)
         assertEquals(color("欧泊"), cards().single().style.batteryLowColor)
@@ -138,10 +125,10 @@ class ColorChoiceTest : UiTest() {
         openSettings()
         tap(R.string.page_theme)
         // The theme's own rows, above these choices, have the same colors.
-        showGroup(0, R.string.accent_group_rainbow)
+        showGroup(R.string.accent_group_rainbow, choice = 0)
         pick("彩虹")
         assertEquals(color("彩虹"), prefs.appearance.backgroundColor)
-        showGroup(2, R.string.accent_group_material)
+        showGroup(R.string.accent_group_material, choice = 2)
         pick("欧泊")
         assertEquals(color("欧泊"), prefs.appearance.switchOffColor)
     }
@@ -194,18 +181,19 @@ class ColorChoiceTest : UiTest() {
     fun aColorMadeForOneThingIsThereForTheOthers() {
         showCards(GridCard("a", "常用", switches))
         openPanel()
-        editCard("常用")
-        showGroup(2, R.string.accent_group_mine)
-        showGroup(1, R.string.accent_group_mine)
-        swatches(text(R.string.accent_custom))[0].performClick()
-        waitForIdle()
+        editColors("常用")
+        tap(R.string.color_of_switch_on)
+        showGroup(R.string.accent_group_mine)
+        tap(R.string.accent_custom)
         compose.onNodeWithText(text(R.string.accent_new_title)).assertIsDisplayed()
         pick(text(R.string.accent_kind_solid))
         tap(R.string.done)
         val made = prefs.customColors.single()
         assertEquals(made.value, cards().single().style.switchOnColor)
-        swatches(made.name)[0].assertIsSelected()
-        swatches(made.name)[1].performClick()
+        swatches(made.name).assertCountEquals(1).onFirst().assertIsSelected()
+        tap(R.string.color_of_switch_off)
+        showGroup(R.string.accent_group_mine)
+        pick(made.name)
         assertEquals(made.value, cards().single().style.switchOffColor)
     }
 
@@ -214,10 +202,12 @@ class ColorChoiceTest : UiTest() {
         val style = CardStyle(color = "#3E63DD", switchOnColor = "#F29900", switchOffColor = "oops")
         showCards(GridCard("a", "常用", switches, style = style))
         openPanel()
-        editCard("常用")
+        editColors("常用")
         swatches("靛蓝").assertCountEquals(1).onFirst().assertIsSelected()
+        tap(R.string.color_of_switch_on)
         swatches(text(R.string.accent_current)).assertCountEquals(1).onFirst().assertIsSelected()
         // What is no color counts as none.
-        swatches(text(R.string.style_default)).onLast().assertIsSelected()
+        tap(R.string.color_of_switch_off)
+        swatches(text(R.string.style_default)).assertCountEquals(1).onFirst().assertIsSelected()
     }
 }

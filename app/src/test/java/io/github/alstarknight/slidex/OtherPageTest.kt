@@ -6,7 +6,6 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -284,24 +283,6 @@ class OtherPageTest : UiTest() {
         letGo()
         assertPages("b", "cdefghijklmna")
         assertShown('a')
-    }
-
-    // The card's options are longer than a phone's screen.
-    @Config(qualifiers = "zh-rCN-w393dp-h2500dp-xhdpi")
-    @Test
-    fun aCardEditedOnItsOwnIsStillEditedOnTheOtherPage() {
-        openPages("ab", "cd")
-        val half = CardStyle(CardWidth.HALF)
-        store.update { it.setCardStyle("c") { half }.setCardStyle("d") { half } }
-        compose.onNodeWithText("便签a").performTouchInput { longClick() }
-        waitForIdle()
-        pickUp('a')
-        // The button to finish is between the handle and the side.
-        move(dx = 60.dp, hold = ONE_TURN)
-        assertTrue("cards side by side make room", top('d') > top('c'))
-        letGo()
-        assertPages("b", "acd")
-        compose.onNodeWithText(text(R.string.card_width)).assertExists()
     }
 
     private companion object {

@@ -9,6 +9,8 @@ import android.app.usage.UsageStatsManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Looper
 import android.os.Process
 import android.view.KeyEvent
@@ -19,12 +21,19 @@ import android.widget.FrameLayout
 import androidx.annotation.StringRes
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.core.view.allViews
 import androidx.test.espresso.IdlingRegistry
 import androidx.test.espresso.IdlingResource
@@ -169,6 +178,12 @@ abstract class UiTest {
     /** The panel's window, or null while there is none. */
     protected val panel: View? get() = overlays.firstOrNull { it is FrameLayout }
 
+    /** What the panel looks like. */
+    protected fun picture(): Bitmap {
+        val view = panel!!
+        return Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+    }
+
     /** Presses back in the panel. */
     protected fun pressBack() {
         panel!!.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
@@ -186,6 +201,28 @@ abstract class UiTest {
     }
 
     protected fun tap(@StringRes label: Int) = tap(text(label))
+
+    /** Opens the settings of the card that shows [text], with a long press on that. */
+    protected fun editCard(text: String) {
+        compose.onNodeWithText(text).performTouchInput { longClick() }
+        waitForIdle()
+    }
+
+    /** One of the pages of a card's settings, which are open if it is there. */
+    protected fun tab(tab: CardTab): SemanticsNodeInteraction = compose.onNode(hasText(text(tab.label)) and isTab)
+
+    protected fun showTab(tab: CardTab) {
+        tab(tab).performClick()
+        waitForIdle()
+    }
+
+    protected val isTab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+
+    /** Ends all editing with the button in the header; a card's settings have one of the same name below it. */
+    protected fun finishEditing() {
+        compose.onAllNodes(hasContentDescription(text(R.string.edit_done))).onFirst().performClick()
+        waitForIdle()
+    }
 
     /** Lets everything that goes on finish. With nothing on the screen, Compose would wait 2 seconds for something. */
     protected fun waitForIdle() {

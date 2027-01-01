@@ -23,7 +23,11 @@ import kotlin.math.abs
  * list to what is off the screen, and it tells when the finger waits at a side.
  */
 @Stable
-class EdgeScroll(private val pager: PagerState) {
+class EdgeScroll(
+    private val pager: PagerState,
+    /** How much is covered at the bottom of the pages, in pixels. */
+    private val covered: () -> Float,
+) {
     private val lists = mutableMapOf<Int, LazyListState>()
     private var pages: LayoutCoordinates? = null
     private var width = 0
@@ -135,9 +139,10 @@ class EdgeScroll(private val pager: PagerState) {
     private fun speed(): Float {
         val y = finger.y - listTop
         val moved = finger.y - start.y
+        val bottomEdge = listHeight - covered() - edge
         val over = when {
             y < edge -> maxOf(y - edge, moved).coerceAtMost(0f)
-            y > listHeight - edge -> minOf(y - (listHeight - edge), moved).coerceAtLeast(0f)
+            y > bottomEdge -> minOf(y - bottomEdge, moved).coerceAtLeast(0f)
             else -> 0f
         }
         return over * SPEED

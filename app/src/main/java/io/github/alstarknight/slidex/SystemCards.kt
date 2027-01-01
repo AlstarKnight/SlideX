@@ -64,20 +64,16 @@ fun SystemCardContent(card: SystemCard, onClose: () -> Unit) {
 @Composable
 private fun BatteryInfo(style: CardStyle) {
     val context = LocalContext.current
-    var battery by remember { mutableStateOf<Intent?>(null) }
+    val filter = remember { IntentFilter(Intent.ACTION_BATTERY_CHANGED) }
+    // The battery broadcast is sticky: it tells the current state at once, before the first frame.
+    var battery by remember { mutableStateOf(context.registerReceiver(null, filter)) }
     DisposableEffect(context) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 battery = intent
             }
         }
-        // The battery broadcast is sticky, so registering also returns the current state.
-        battery = ContextCompat.registerReceiver(
-            context,
-            receiver,
-            IntentFilter(Intent.ACTION_BATTERY_CHANGED),
-            ContextCompat.RECEIVER_NOT_EXPORTED,
-        )
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         onDispose { context.unregisterReceiver(receiver) }
     }
     val intent = battery ?: return
