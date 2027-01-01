@@ -10,7 +10,7 @@ SlideX 是一个 Android 全局侧边面板：在任何界面，从屏幕边缘�
 
 https://github.com/AlstarKnight/SlideX/releases/download/latest/SlideX.apk
 
-正式版按版本号发布在 [Releases](https://github.com/AlstarKnight/SlideX/releases) 页面，附带更新说明。
+正式版按版本号发布在 [Releases](https://github.com/AlstarKnight/SlideX/releases) 页面，附带更新说明，安装包文件名带版本号（例如 `SlideX-0.1.1.apk`）。
 
 ## 功能
 

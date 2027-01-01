@@ -126,7 +126,8 @@ jobs:
             echo "v$VERSION is already released."
             exit 0
           fi
-          gh release create "v$VERSION" "$RUNNER_TEMP/SlideX.apk" \
+          cp "$RUNNER_TEMP/SlideX.apk" "$RUNNER_TEMP/SlideX-$VERSION.apk"
+          gh release create "v$VERSION" "$RUNNER_TEMP/SlideX-$VERSION.apk" \
             --target "$GITHUB_SHA" \
             --title "SlideX $VERSION" \
             --notes-file "docs/releases/$VERSION.md"
